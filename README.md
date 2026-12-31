@@ -23,7 +23,15 @@ LLM is never the sole authority on whether a result is correct.
   `scientist inspect-run <run-id>`, `scientist validate <run-id>`,
   `scientist parse-paper <pdf-path>`, `scientist inspect-repo <url>`,
   `scientist audit-config <run-id>`, `scientist inspect-config <run-id>`,
-  `scientist audit-report <run-id>`).
+  `scientist audit-report <run-id>`, `scientist plan-research`,
+  `scientist inspect-plan <run-id>`, `scientist validate-plan <run-id>`).
+- **Research planning & DAG orchestration core:** typed `ResearchBrief`
+  (`budget_usd == 0.0`), dependency-aware `ResearchPlan` DAG validator with
+  parallel stages, cycle/output-conflict detection, task-oriented tool selection,
+  `ToolGapProposal` emission, and hash-bound `PlanApprovalRecord` invalidation.
+- **Optional local-only `OllamaModelProvider`:** loopback-only (`127.0.0.1:11434`),
+  checks installed models without ever pulling weights; outputs are untrusted
+  candidate content re-validated deterministically.
 - **Safe public GitHub repository intelligence:** no-checkout, blob-filtered
   HTTPS acquisition pinned to an immutable 40-char commit SHA with symlink,
   submodule, LFS pointer, and size-limit protections. Pure static analysis via
@@ -145,6 +153,9 @@ scientist parse-paper tests/fixtures/synthetic_paper.pdf --verify-quote "RMSE = 
 - [Scientific Tool Registry](SCIENTIFIC_TOOL_REGISTRY.md)
 - [Domain Integration Roadmap](DOMAIN_INTEGRATION_ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Research Planning & Orchestration](docs/RESEARCH_PLANNING.md)
+- [AxonOS Backend Design](docs/AXONOS_BACKEND_DESIGN.md)
+- [Case A Preflight Report](docs/CASE_A_PREFLIGHT_REPORT.md)
 - [Repository Intelligence](docs/REPOSITORY_INTELLIGENCE.md)
 - [Configuration Reconciliation](docs/CONFIGURATION_RECONCILIATION.md)
 - [Untrusted Repository Security](docs/UNTRUSTED_REPOSITORY_SECURITY.md)

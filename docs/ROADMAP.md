@@ -60,9 +60,29 @@ implemented and verified with automated tests.
   Youden `y_test` leakage, unstratified `cv.glmnet` discrepancy, and blockers.
 - Zero experiment execution performed.
 
-## Milestone 4B — Human Approval, Isolated R Runtime & First Controlled Reproduction (Next)
-- Plug in vendor-neutral `ModelProvider` implementations (local Ollama/vLLM,
-  optional commercial APIs) strictly behind typed schemas and deterministic gates.
+## Milestone 4B — Research Intelligence & Multi-Tool Orchestration Core (Complete)
+- Typed planning schemas (`ResearchBrief`, `ResearchPlan`, `ResearchTask`,
+  `ResearchTaskDependency`, `ToolSelection`, `ToolGapProposal`,
+  `ResourceEstimate`, `ResearchPlanValidation`, `PlanApprovalRecord`) enforcing
+  `budget_usd == 0.0` and human approval for non-synthetic plans.
+- Deterministic DAG planner & validator (unique IDs, missing deps, cycle
+  detection, parallel stages, output ownership, artifact contracts, tool/dataset
+  blockers, canonical SHA-256 approval invalidation).
+- Local-only `OllamaModelProvider` (loopback-only, checks `/api/tags`, never
+  pulls weights, strict JSON validation; no paid/commercial API dependencies or
+  default fallbacks).
+- Task-oriented `select_tool_for_task()` & `ToolGapProposal` generation.
+- CLI commands: `plan-research`, `inspect-plan`, `validate-plan`.
+- Provisional Case A brief (`examples/case_a_research_brief.json`) and candidate
+  plan anchored to `docs/CASE_A_PREFLIGHT_REPORT.md` (unfrozen, unexecuted).
+- AxonOS backend design contracts (`AxonOSResourceProfile`, `AxonOSJobSpec`,
+  `AxonOSAccountingRecord`); execution remains disabled (`NotImplementedError`).
+
+## Milestone 4C — Human Approval, Isolated R Runtime & First Controlled Reproduction (Next)
+- Extend local/free-first `ModelProvider` adapters (no mandatory commercial APIs
+  or automatic weight downloads) behind typed schemas and deterministic gates.
+- Prepare isolated, pinned R 4.5.x runtime for Case A after human review of the
+  provisional target.
 
 ## Milestone 5 — Hardened Docker Execution Backend
 - Implement `DockerIsolatedBackend` (non-root, read-only rootfs, dropped caps,

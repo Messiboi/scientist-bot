@@ -26,9 +26,17 @@ from scientist_bot.analysis import (
 from scientist_bot.core.hashing import sha256_file
 from scientist_bot.core.run_store import RunStore
 from scientist_bot.core.security import PathValidationError
+from scientist_bot.planning import (
+    build_deterministic_research_plan,
+    hash_research_brief,
+    hash_research_plan,
+    validate_research_plan,
+)
 from scientist_bot.schemas.evidence import TargetContract
 from scientist_bot.schemas.paper import StructuredPaper
+from scientist_bot.schemas.planning import ResearchBrief, ResearchPlan, ResearchPlanValidation
 from scientist_bot.schemas.repository import ReconciliationReport, RepositoryIntelligenceReport
+from scientist_bot.tools import build_default_tool_registry
 from scientist_bot.verification.validators import validate_run_directory
 from scientist_bot.workflows.synthetic_demo import SYNTHETIC_DISCLAIMER, run_synthetic_demo
 
@@ -166,6 +174,28 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     audit_report_parser.add_argument("run_id", help="Run ID containing reconciliation_report.json.")
     audit_report_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    plan_parser = subparsers.add_parser(
+        "plan-research",
+        help="Generate, validate, and persist a dependency-aware ResearchPlan from a brief.",
+    )
+    plan_parser.add_argument("--brief", type=Path, required=True, help="Path to brief JSON.")
+    plan_parser.add_argument("--run-id", required=True, help="New unique run identifier.")
+    plan_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    inspect_plan_parser = subparsers.add_parser(
+        "inspect-plan",
+        help="Display summary of a persisted ResearchPlan, tools, and gaps.",
+    )
+    inspect_plan_parser.add_argument("run_id", help="Run ID containing validated_plan.json.")
+    inspect_plan_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    val_plan_parser = subparsers.add_parser(
+        "validate-plan",
+        help="Re-validate a persisted ResearchPlan DAG, hashes, and tool gates.",
+    )
+    val_plan_parser.add_argument("run_id", help="Run ID containing brief and plan artifacts.")
+    val_plan_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
     return parser
 
 
@@ -569,6 +599,138 @@ def _cmd_audit_report(store: RunStore, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_plan_research(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        if not args.brief.is_file():
+            print(f"ERROR: research brief not found: {args.brief}", file=sys.stderr)
+            return 2
+        brief = ResearchBrief.model_validate(json.loads(args.brief.read_text(encoding="utf-8")))
+        store.create_run(args.run_id)
+        registry = build_default_tool_registry()
+        plan = build_deterministic_research_plan(
+            brief, plan_id=f"plan-{args.run_id}", registry=registry
+        )
+        validation = validate_research_plan(plan, brief, registry=registry)
+        brief_sha = hash_research_brief(brief)
+        plan_sha = hash_research_plan(plan)
+
+        store.write_json(args.run_id, "research_brief.json", brief.model_dump())
+        store.write_json(args.run_id, "candidate_plan.json", plan.model_dump())
+        store.write_json(args.run_id, "validated_plan.json", plan.model_dump())
+        store.write_json(args.run_id, "plan_validation.json", validation.model_dump())
+        store.write_json(
+            args.run_id,
+            "tool_selections.json",
+            {
+                "selections": [
+                    t.tool_selection.model_dump() for t in plan.tasks if t.tool_selection
+                ],
+                "tool_gaps": [g.model_dump() for g in plan.tool_gaps],
+            },
+        )
+        store.write_json(
+            args.run_id,
+            "plan_provenance.json",
+            {
+                "run_id": args.run_id,
+                "brief_sha256": brief_sha,
+                "plan_sha256": plan_sha,
+                "planner_source": plan.planner_source,
+                "is_synthetic": plan.is_synthetic,
+            },
+        )
+    except (FileExistsError, PathValidationError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "plan": plan.model_dump(),
+                    "validation": validation.model_dump(),
+                },
+                indent=2,
+                sort_keys=True,
+                ensure_ascii=True,
+            )
+        )
+    else:
+        print(f"Run ID:           {args.run_id}")
+        print(f"Plan ID:          {plan.plan_id} (sha256={plan_sha[:12]}...)")
+        print(f"Valid DAG:        {validation.valid}")
+        print(
+            f"Tasks:            {len(plan.tasks)} across {len(validation.parallel_stages)} stages"
+        )
+        print(f"Ready:            {validation.ready_tasks}")
+        print(f"Blocked:          {validation.blocked_tasks}")
+        print(f"Awaiting Appr.:   {validation.awaiting_approval_tasks}")
+        print(f"Tool Gaps:        {len(plan.tool_gaps)}")
+    return 0 if validation.valid else 1
+
+
+def _cmd_inspect_plan(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        run_dir = store.run_dir(args.run_id)
+    except PathValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    plan_path = run_dir / "validated_plan.json"
+    if not plan_path.is_file():
+        print(f"ERROR: validated_plan.json not found for {args.run_id!r}", file=sys.stderr)
+        return 1
+    plan = ResearchPlan.model_validate(json.loads(plan_path.read_text(encoding="utf-8")))
+    if args.json:
+        print(json.dumps(plan.model_dump(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Plan ID: {plan.plan_id} ({plan.planner_source}, synthetic={plan.is_synthetic})")
+        print(f"Title:   {plan.title}")
+        print(f"Tasks ({len(plan.tasks)}):")
+        for task in plan.tasks:
+            tool_note = (
+                f"tool={task.tool_selection.selection_status}" if task.tool_selection else "no-tool"
+            )
+            deps = [d.task_id for d in task.dependencies]
+            print(f"  - [{task.status}] {task.task_id} ({task.category}, {tool_note}) deps={deps}")
+        if plan.tool_gaps:
+            print(f"Tool Gaps ({len(plan.tool_gaps)}):")
+            for gap in plan.tool_gaps:
+                print(f"  - {gap.gap_id}: missing {gap.missing_capability}")
+    return 0
+
+
+def _cmd_validate_plan(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        run_dir = store.run_dir(args.run_id)
+    except PathValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    brief_path = run_dir / "research_brief.json"
+    plan_path = run_dir / "validated_plan.json"
+    if not brief_path.is_file() or not plan_path.is_file():
+        print(f"ERROR: missing brief or plan artifacts for {args.run_id!r}", file=sys.stderr)
+        return 1
+    brief = ResearchBrief.model_validate(json.loads(brief_path.read_text(encoding="utf-8")))
+    plan = ResearchPlan.model_validate(json.loads(plan_path.read_text(encoding="utf-8")))
+    result: ResearchPlanValidation = validate_research_plan(
+        plan, brief, registry=build_default_tool_registry()
+    )
+    if args.json:
+        print(json.dumps(result.model_dump(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Plan Validation for {result.plan_id}: {'VALID' if result.valid else 'INVALID'}")
+        print(f"Parallel stages: {result.parallel_stages}")
+        if result.errors:
+            print("Errors:")
+            for err in result.errors:
+                print(f"  [FAIL] {err}")
+        if result.warnings:
+            print("Warnings:")
+            for w in result.warnings:
+                print(f"  [WARN] {w}")
+    return 0 if result.valid else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``scientist`` CLI."""
     parser = _build_parser()
@@ -591,6 +753,12 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_inspect_config(store, args)
     if args.command == "audit-report":
         return _cmd_audit_report(store, args)
+    if args.command == "plan-research":
+        return _cmd_plan_research(store, args)
+    if args.command == "inspect-plan":
+        return _cmd_inspect_plan(store, args)
+    if args.command == "validate-plan":
+        return _cmd_validate_plan(store, args)
 
     parser.print_help()
     return 2

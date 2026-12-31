@@ -36,6 +36,9 @@ rather than silently swallowed.
 | `scientist_bot.core.run_store` | Persistent per-run directory storage (`~/.scientist-bot/runs`) | Implemented & tested |
 | `scientist_bot.schemas.*` | Strict Pydantic v2 contracts (`extra="forbid"`), including `paper.py`, `tools.py`, and `knowledge_graph.py` | Implemented & tested |
 | `scientist_bot.tools.registry` | Scientific Tool Intelligence Layer & deterministic zero-cost/KYC/license gate | Implemented & tested |
+| `scientist_bot.tools.selector` | Task-oriented tool selection (`approved_executable` / `candidate_inactive` / `tool_gap`) & `ToolGapProposal` | Implemented & tested |
+| `scientist_bot.planning.planner` | Deterministic DAG planner, cycle/conflict/contract validator, hash-bound `PlanApprovalRecord`, Case A brief/plan | Implemented & tested |
+| `scientist_bot.adapters.ollama_provider` | Optional local loopback-only `OllamaModelProvider` (no weight pulls, zero paid APIs) | Implemented & tested (mocked) |
 | `scientist_bot.adapters.model_provider` | Vendor-neutral `ModelProvider` protocol + `ModelProviderDescriptor` zero-cost checks | Interface + policy + stub |
 | `scientist_bot.adapters.paper_parser` | `LocalTextPaperParser` + optional offline `OpenDataLoaderPaperParser` + quote-locator verifier | Implemented & tested |
 | `scientist_bot.adapters.literature` | `LiteratureRetriever` protocol (future PaperQA) | Interface + stub |

@@ -3,6 +3,22 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4B: Research Planning, Local Ollama & Tool Selection
+
+### Added
+- Typed planning contracts (`src/scientist_bot/schemas/planning.py`),
+  deterministic DAG planner/validator (`src/scientist_bot/planning/planner.py`),
+  and task-oriented tool selector / `ToolGapProposal` generator
+  (`src/scientist_bot/tools/selector.py`).
+- Optional local loopback-only `OllamaModelProvider` (stdlib `urllib.request`,
+  checks `/api/tags`, never pulls weights, zero new deps).
+- AxonOS backend design dataclasses (`AxonOSResourceProfile`, `AxonOSJobSpec`,
+  `AxonOSAccountingRecord`); execution remains disabled (`NotImplementedError`).
+- CLI commands: `plan-research`, `inspect-plan`, `validate-plan`.
+- Provisional Case A brief (`examples/case_a_research_brief.json`) and docs
+  (`docs/RESEARCH_PLANNING.md`, `docs/AXONOS_BACKEND_DESIGN.md`).
+- Fixed roadmap wording to remove reference to optional commercial APIs.
+
 ## [Unreleased] — Milestone 4A: Case A Preflight & PDF Binding Hardening
 
 ### Changed / Added

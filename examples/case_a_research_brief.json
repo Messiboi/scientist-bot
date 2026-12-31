@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "brief_id": "case-a-plos-0353489-provisional",
+  "research_question": "Can the reported penalized logistic regression findings (provisional primary metric: elastic-net Brier score = 0.012) in PLOS ONE 10.1371/journal.pone.0353489 be independently reproduced under documented zero-cost, leakage-transparent rules?",
+  "domain": "biomedical_statistics",
+  "subdiscipline": "clinical_risk_prediction",
+  "objective": "Complete pre-execution audit, isolated R environment preparation, independent Brier-score verification, and leakage-free supplementary threshold analysis.",
+  "expected_contribution": "Transparent reproducibility audit separating original reported findings from a leakage-free supplementary evaluation.",
+  "existing_knowledge": [
+    "Preflight report: docs/CASE_A_PREFLIGHT_REPORT.md",
+    "Youden threshold is optimized on y_test in author script L176-L179 and L228-L249.",
+    "cv.glmnet omits foldid and defaults to unstratified random folds."
+  ],
+  "supplied_references": [
+    "doi:10.1371/journal.pone.0353489",
+    "https://github.com/francisokyeregh/breast-cancer-penalized-logistic-regression@788f6280c2bc823d55885b0044ba18a564e24ef1"
+  ],
+  "available_datasets": [
+    "doi:10.24432/C5DW2B"
+  ],
+  "available_resources": [
+    "local_cpu",
+    "openjdk_21",
+    "opendataloader_pdf_2.7.0"
+  ],
+  "constraints": [
+    "Zero paid APIs, no payment card, no KYC, no cloud billing.",
+    "Do not silently modify original author script.",
+    "Do not execute R until isolated environment and human approval are ready."
+  ],
+  "budget_usd": 0.0,
+  "compute_limits": {
+    "cpu_cores": 4.0,
+    "memory_mb": 8192,
+    "storage_mb": 5120,
+    "gpu_required": false,
+    "gpu_memory_mb": 0,
+    "estimated_minutes": 60.0,
+    "execution_target": "local_cpu",
+    "notes": "CPU-feasible; no AxonOS GPU credits required."
+  },
+  "verification_standards": [
+    "Original PDF SHA-256 bound to StructuredPaper.",
+    "Independent Brier score recomputation from raw predictions."
+  ],
+  "user_preferences": [
+    "Report leakage-free supplementary threshold separately from original author results."
+  ],
+  "restrictions": [
+    "No automatic install.packages() or remote paid services."
+  ],
+  "is_synthetic": false,
+  "unresolved_questions": [
+    "Confirm acceptance of provisional target (Elastic-Net Brier = 0.012 +- 0.0005).",
+    "Decide R 4.5.x isolated environment and pinned package versions."
+  ]
+}

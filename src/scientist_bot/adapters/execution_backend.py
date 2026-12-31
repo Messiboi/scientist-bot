@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -182,10 +183,54 @@ class LocalControlledBackend:
         )
 
 
+@dataclass(frozen=True)
+class AxonOSResourceProfile:
+    """Design contract for an AxonOS compute profile (no live API assumed)."""
+
+    profile_id: str
+    gpu_model: str
+    gpu_count: int
+    vram_gb: int
+    cpu_cores: int
+    memory_gb: int
+    estimated_credits_per_hour: float | None = None
+    notes: str = "Verify current AxonOS pricing/credits in official documentation before launch."
+
+
+@dataclass(frozen=True)
+class AxonOSJobSpec:
+    """Design contract for a future explicitly approved AxonOS remote workload."""
+
+    run_id: str
+    profile_id: str
+    manifest_sha256: str
+    approval_record_path: str
+    input_artifacts: list[str] = field(default_factory=list)
+    expected_outputs: list[str] = field(default_factory=list)
+    max_runtime_minutes: int = 30
+    max_credit_budget: float | None = None
+    shutdown_on_completion: bool = True
+
+
+@dataclass(frozen=True)
+class AxonOSAccountingRecord:
+    """Design contract for per-task AxonOS credit accounting and recovery metadata."""
+
+    run_id: str
+    profile_id: str
+    status: str
+    environment_snapshot: dict[str, str] = field(default_factory=dict)
+    credits_consumed: float | None = None
+    session_shutdown_confirmed: bool = False
+    log_path: str | None = None
+    recovery_notes: str = ""
+
+
 class AxonOSNvidiaBackendStub:
     """Design placeholder for the future remote NVIDIA GPU backend via AxonOS.
 
-    Intentionally non-operational in v0.1 so no GPU session can be launched automatically.
+    Intentionally non-operational: no GPU session, credit spend, or payment
+    transaction can occur automatically.
     """
 
     name = "axonos_nvidia_stub"
@@ -199,6 +244,7 @@ class AxonOSNvidiaBackendStub:
         manifest_sha256: str,
     ) -> ExecutionResult:
         raise NotImplementedError(
-            "AxonOS NVIDIA GPU backend is intentionally not implemented in v0.1. "
-            "Complete local validation and human approval before enabling remote GPU runs."
+            "AxonOS NVIDIA GPU backend is intentionally not implemented. "
+            "Complete local validation, verify current AxonOS docs/credits, and "
+            "obtain explicit human approval before enabling remote GPU runs."
         )

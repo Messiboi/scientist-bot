@@ -13,7 +13,10 @@ from .config_parsers import (
     parse_yaml_config,
 )
 from .execution_backend import (
+    AxonOSAccountingRecord,
+    AxonOSJobSpec,
     AxonOSNvidiaBackendStub,
+    AxonOSResourceProfile,
     ExecutionBackend,
     LocalControlledBackend,
 )
@@ -24,6 +27,16 @@ from .model_provider import (
     ModelProvider,
     ModelProviderDescriptor,
     NullModelProvider,
+)
+from .ollama_provider import (
+    DEFAULT_OLLAMA_ENDPOINT,
+    OllamaEndpointError,
+    OllamaError,
+    OllamaModelNotInstalledError,
+    OllamaModelProvider,
+    OllamaResponseError,
+    OllamaUnavailableError,
+    validate_local_ollama_endpoint,
 )
 from .paper_parser import (
     LocalTextPaperParser,
@@ -47,7 +60,11 @@ from .repo_acquisition import (
 from .repo_inspector import RepoInspectionSummary, RepoInspector, StaticSafeRepoInspector
 
 __all__ = [
+    "DEFAULT_OLLAMA_ENDPOINT",
+    "AxonOSAccountingRecord",
+    "AxonOSJobSpec",
     "AxonOSNvidiaBackendStub",
+    "AxonOSResourceProfile",
     "CompletionRequest",
     "CompletionResponse",
     "ConfigParseError",
@@ -62,6 +79,12 @@ __all__ = [
     "ModelProviderDescriptor",
     "NullLiteratureRetriever",
     "NullModelProvider",
+    "OllamaEndpointError",
+    "OllamaError",
+    "OllamaModelNotInstalledError",
+    "OllamaModelProvider",
+    "OllamaResponseError",
+    "OllamaUnavailableError",
     "OpenDataLoaderPaperParser",
     "OptionalDependencyError",
     "PaperParser",
@@ -85,5 +108,6 @@ __all__ = [
     "validate_commit_sha",
     "validate_git_ref",
     "validate_github_repo_url",
+    "validate_local_ollama_endpoint",
     "verify_quote_in_structured_paper",
 ]

@@ -10,6 +10,7 @@ installed.
 
 | Tool | License | Cost / Access | Status | Notes |
 | --- | --- | --- | --- | --- |
+| **Local Ollama (`OllamaModelProvider`)** | MIT (Ollama) | Free, local loopback only, no API/KYC | **optional_adapter** (no auto-pull) | Uses stdlib `urllib.request`; checks `/api/tags`, never calls `/api/pull`; untrusted output validated via Pydantic. |
 | **OpenDataLoader PDF** (`2.7.0`) | Apache-2.0 | Free, offline, no API/KYC | **optional_adapter** (`approved_for_use`) | Implemented via `OpenDataLoaderPaperParser`; zero Python deps; Java 11+ enforced; local mode only (`hybrid=None`). |
 | **PyYAML** (`>=6.0,<7`) | MIT | Free, offline, no API/KYC | **optional_adapter** (`yaml` extra) | Strictly `yaml.safe_load` only; zero transitive deps; missing dep reports cleanly. |
 | **Git (system CLI)** | GPL-2.0 (external binary) | Free local CLI | **implemented** (external invocation) | Called via `subprocess.run(..., shell=False)` with hooks/filters/LFS/symlinks disabled; never linked into core. |
