@@ -190,6 +190,7 @@ class ReconciliationReport(BaseModel):
     schema_version: Literal[1] = 1
     run_id: str = Field(..., min_length=1)
     target_sha256: SHA256Str
+    original_pdf_sha256: SHA256Str | None = None
     repository_url: str = Field(..., min_length=1)
     repository_commit: str = Field(..., min_length=1)
     overall_status: Literal["reconciled", "conflicts_detected", "needs_review", "incomplete"]

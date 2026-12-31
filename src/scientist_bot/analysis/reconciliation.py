@@ -22,8 +22,10 @@ from __future__ import annotations
 import math
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 from scientist_bot.adapters.paper_parser import verify_quote_in_structured_paper
+from scientist_bot.core.hashing import sha256_file
 from scientist_bot.schemas.audit import (
     ConfigurationAudit,
     ExecutionPathStep,
@@ -127,7 +129,12 @@ def _select_best_setting(matches: list[ExtractedSetting]) -> ExtractedSetting:
 
 
 def _locator_matches(supplied: str, result: QuoteVerificationResult) -> bool:
-    """Strictly verify that ``supplied`` matches the quote-verification result location."""
+    """Strictly verify that ``supplied`` identifies the verified element or table.
+
+    Page-only or bbox-only locators are rejected. Callers must provide either an
+    exact match to ``result.matched_locator`` or a structured locator containing the
+    matching element ID (plus matching page and bbox when supplied).
+    """
     cleaned = supplied.strip()
     if not cleaned or not result.matched_locator:
         return False
@@ -138,16 +145,17 @@ def _locator_matches(supplied: str, result: QuoteVerificationResult) -> bool:
     if result.matched_locator == "full_text":
         return cleaned == "full_text"
 
-    # Require structured page/element/bbox tokens when present to match the verified location.
     page_m = _LOCATOR_PAGE_RE.search(cleaned)
     el_m = _LOCATOR_EL_RE.search(cleaned)
     bbox_m = _LOCATOR_BBOX_RE.search(cleaned)
-    if not (page_m or el_m or bbox_m):
+
+    # Require an explicit element identifier; page-only or bbox-only MUST fail.
+    if not el_m:
+        return False
+    if result.matched_element_id is None or el_m.group(1) != result.matched_element_id:
         return False
 
     if page_m and (result.matched_page is None or int(page_m.group(1)) != result.matched_page):
-        return False
-    if el_m and (result.matched_element_id is None or el_m.group(1) != result.matched_element_id):
         return False
     if bbox_m:
         matched_bbox_m = _LOCATOR_BBOX_RE.search(result.matched_locator)
@@ -161,11 +169,14 @@ def verify_paper_requirement_evidence(
     *,
     target: TargetContract,
     paper: StructuredPaper | None,
+    original_pdf_path: Path | None = None,
     explicit_quote_verifications: dict[str, bool] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Independently verify a requirement's paper evidence against a ``StructuredPaper``.
+    """Independently verify a requirement's paper evidence against original PDF + parse.
 
     Caller-supplied ``requirement.evidence.verified`` is NEVER trusted.
+    For non-synthetic targets, the original PDF bytes must exist and their SHA-256
+    must match both ``paper.source_sha256`` and ``requirement.evidence.source_sha256``.
     """
     issues: list[str] = []
 
@@ -184,6 +195,22 @@ def verify_paper_requirement_evidence(
             "synthetic paper artifact cannot be accepted as evidence for a real reproduction"
         )
 
+    actual_pdf_sha: str | None = None
+    if original_pdf_path is not None:
+        if not original_pdf_path.is_file():
+            issues.append(f"original paper PDF does not exist: {original_pdf_path.name}")
+        else:
+            actual_pdf_sha = sha256_file(original_pdf_path)
+            if actual_pdf_sha != paper.source_sha256:
+                issues.append(
+                    f"StructuredPaper source_sha256 ({paper.source_sha256[:12]}...) does not "
+                    f"match original PDF SHA-256 ({actual_pdf_sha[:12]}...)"
+                )
+    elif target.run_kind != "synthetic_demo":
+        issues.append(
+            "missing original paper PDF artifact; cannot bind StructuredPaper to source bytes"
+        )
+
     evidence = requirement.evidence
     if not evidence.source_sha256:
         issues.append("missing source_sha256 on PaperEvidence")
@@ -191,6 +218,11 @@ def verify_paper_requirement_evidence(
         issues.append(
             f"source_sha256 mismatch (evidence={evidence.source_sha256[:12]}... vs "
             f"paper={paper.source_sha256[:12]}...)"
+        )
+    elif actual_pdf_sha is not None and evidence.source_sha256 != actual_pdf_sha:
+        issues.append(
+            f"evidence source_sha256 ({evidence.source_sha256[:12]}...) does not match "
+            f"original PDF SHA-256 ({actual_pdf_sha[:12]}...)"
         )
 
     quote_result = verify_quote_in_structured_paper(paper, evidence.quote)
@@ -226,6 +258,7 @@ def reconcile_paper_and_repo(
     target_sha256: str,
     repo_report: RepositoryIntelligenceReport,
     paper: StructuredPaper | None = None,
+    original_pdf_path: Path | None = None,
     paper_quote_verifications: dict[str, bool] | None = None,
 ) -> tuple[ConfigurationAudit, ReconciliationReport]:
     """Reconcile a frozen ``TargetContract`` against a static ``RepositoryIntelligenceReport``."""
@@ -239,6 +272,11 @@ def reconcile_paper_and_repo(
     paper_unverified_count = 0
     direction_a_matched = 0
     direction_a_candidate_matches = 0
+    original_pdf_sha: str | None = (
+        sha256_file(original_pdf_path)
+        if original_pdf_path is not None and original_pdf_path.is_file()
+        else None
+    )
 
     if paper is None:
         warnings.append(
@@ -252,6 +290,7 @@ def reconcile_paper_and_repo(
             req,
             target=target,
             paper=paper,
+            original_pdf_path=original_pdf_path,
             explicit_quote_verifications=paper_quote_verifications,
         )
         if ev_verified:
@@ -685,6 +724,7 @@ def reconcile_paper_and_repo(
     report = ReconciliationReport(
         run_id=run_id,
         target_sha256=target_sha256,
+        original_pdf_sha256=original_pdf_sha,
         repository_url=repo_report.acquisition.repository_url,
         repository_commit=repo_report.acquisition.resolved_commit,
         overall_status=overall,

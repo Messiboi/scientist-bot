@@ -5,13 +5,18 @@ scientific papers** — not solely on synthetic fixtures.
 
 ## Status
 
-**No real paper has been locked in yet.** Milestone 3 provides a reproducible
-**synthetic** paper/repository pair (`src/scientist_bot/workflows/reconciliation_demo.py`)
-demonstrating match, conflict, missing requirement, undocumented default,
-computed/env-var ambiguity, and metric-definition detection.
+- **Case A candidate:** **PROVISIONALLY ACCEPTED (preflight audited, NOT frozen, NOT executed)** —
+  *Stability and interpretability of penalized logistic regression models for breast cancer risk prediction*
+  (`10.1371/journal.pone.0353489`, CC BY, repo commit `788f6280c2bc823d55885b0044ba18a564e24ef1`, MIT,
+  UCI WDBC `10.24432/C5DW2B`, CC BY 4.0).
+  Full static audit: [CASE_A_PREFLIGHT_REPORT.md](CASE_A_PREFLIGHT_REPORT.md).
+- **Case B candidate:** Not selected yet.
 
-Per project rules, neither Case A nor Case B will be locked until all five
-prerequisites are verified and documented:
+Milestone 3 provides a separate reproducible **synthetic** paper/repository pair
+(`src/scientist_bot/workflows/reconciliation_demo.py`).
+
+Per project rules, no target is frozen or executed until all prerequisites and
+human review gates are completed:
 
 1. **Legal paper access:** Open-access licence (e.g., CC-BY / CC0) confirmed.
 2. **Dataset availability & licence:** Public, anonymous or free non-KYC access;

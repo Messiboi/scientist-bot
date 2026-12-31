@@ -140,6 +140,15 @@ def _build_parser() -> argparse.ArgumentParser:
             "<run_dir>/paper/structured_paper.json if present)."
         ),
     )
+    audit_parser.add_argument(
+        "--paper-pdf",
+        type=Path,
+        default=None,
+        help=(
+            "Optional path to the original source PDF bytes to bind StructuredPaper SHA-256 "
+            "(defaults to <run_dir>/paper/original.pdf if present)."
+        ),
+    )
     audit_parser.add_argument("--json", action="store_true", help="Emit JSON summary.")
 
     inspect_cfg_parser = subparsers.add_parser(
@@ -425,6 +434,15 @@ def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
             if default_paper_path.is_file():
                 paper_path = default_paper_path
 
+        pdf_path: Path | None = args.paper_pdf
+        if pdf_path is not None and not pdf_path.is_file():
+            print(f"ERROR: original PDF not found: {pdf_path}", file=sys.stderr)
+            return 2
+        if pdf_path is None:
+            default_pdf_path = run_dir / "paper" / "original.pdf"
+            if default_pdf_path.is_file():
+                pdf_path = default_pdf_path
+
         structured_paper: StructuredPaper | None = None
         if paper_path is not None:
             structured_paper = StructuredPaper.model_validate(
@@ -437,7 +455,19 @@ def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
                 return 2
+            if pdf_path is not None:
+                actual_pdf_sha = sha256_file(pdf_path)
+                if structured_paper.source_sha256 != actual_pdf_sha:
+                    print(
+                        "ERROR: StructuredPaper source_sha256 does not match original PDF bytes "
+                        f"({structured_paper.source_sha256[:12]}... vs {actual_pdf_sha[:12]}...).",
+                        file=sys.stderr,
+                    )
+                    return 2
+                store.write_bytes(args.run_id, "paper/original.pdf", pdf_path.read_bytes())
             store.write_bytes(args.run_id, "paper/structured_paper.json", paper_path.read_bytes())
+        elif pdf_path is not None:
+            store.write_bytes(args.run_id, "paper/original.pdf", pdf_path.read_bytes())
 
         repo_report = RepositoryIntelligenceReport.model_validate(
             json.loads(intel_path.read_text(encoding="utf-8"))
@@ -448,6 +478,7 @@ def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
             target_sha256=target_sha,
             repo_report=repo_report,
             paper=structured_paper,
+            original_pdf_path=pdf_path,
         )
         kg = build_reconciliation_knowledge_graph(
             graph_id=f"kg-{args.run_id}",

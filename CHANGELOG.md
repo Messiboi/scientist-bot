@@ -3,6 +3,21 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4A: Case A Preflight & PDF Binding Hardening
+
+### Changed / Added
+- Bound `StructuredPaper` verification directly to actual original PDF bytes via
+  `original_pdf_path` / `ReconciliationReport.original_pdf_sha256` and CLI
+  `audit-config --paper-pdf`. Missing or mismatched original PDFs fail
+  verification for real-reproduction targets.
+- Tightened `_locator_matches()` to require an explicit matching element ID
+  (rejecting page-only and bbox-only locators).
+- Added 8+ unit/CLI tests covering exact locator, wrong element, wrong page,
+  page-only, bbox-only, missing original PDF, and tampered PDF hash binding.
+- Added [docs/CASE_A_PREFLIGHT_REPORT.md](docs/CASE_A_PREFLIGHT_REPORT.md) for
+  provisional Case A candidate `10.1371/journal.pone.0353489` (static audit
+  only; no experiment executed, no target frozen).
+
 ## [Unreleased] — Milestone 3.1: Evidence Trust Boundaries & Git Tests
 
 ### Changed / Fixed

@@ -48,7 +48,19 @@ implemented and verified with automated tests.
 - Added offline local bare-Git repository fixture tests exercising
   `GitHubRepoAcquirer`'s internal no-checkout acquisition path safely.
 
-## Milestone 4 — Select & Audit Case A Paper (Next)
+## Milestone 4A — Case A Real-Paper Candidate Preflight (Complete)
+- Hardened `_locator_matches()` (rejects page-only and bbox-only locators) and
+  bound `StructuredPaper` to actual original PDF bytes via `original_pdf_path`
+  / `original_pdf_sha256`.
+- Acquired & statically audited PLOS ONE `10.1371/journal.pone.0353489` (CC BY),
+  UCI WDBC `10.24432/C5DW2B` (CC BY 4.0; verified 0 mismatches vs GitHub
+  `data.csv`), and author repo at `788f6280c2bc823d55885b0044ba18a564e24ef1` (MIT).
+- Produced [docs/CASE_A_PREFLIGHT_REPORT.md](CASE_A_PREFLIGHT_REPORT.md) with
+  provisional target proposal (`Elastic-Net Brier = 0.012 ± 0.0005`), documented
+  Youden `y_test` leakage, unstratified `cv.glmnet` discrepancy, and blockers.
+- Zero experiment execution performed.
+
+## Milestone 4B — Human Approval, Isolated R Runtime & First Controlled Reproduction (Next)
 - Plug in vendor-neutral `ModelProvider` implementations (local Ollama/vLLM,
   optional commercial APIs) strictly behind typed schemas and deterministic gates.
 

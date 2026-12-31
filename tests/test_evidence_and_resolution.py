@@ -22,6 +22,47 @@ from scientist_bot.schemas.repository import (
 )
 
 
+def _make_paper_and_pdf(
+    tmp_path: Path,
+    *,
+    quote_text: str = "We train with learning rate = 0.001.",
+    is_synthetic: bool = False,
+) -> tuple[StructuredPaper, Path]:
+    pdf_bytes = b"%PDF-1.4\n% synthetic byte fixture for hash binding\n" + quote_text.encode(
+        "utf-8"
+    )
+    pdf_path = tmp_path / "original.pdf"
+    pdf_path.write_bytes(pdf_bytes)
+    sha = sha256_bytes(pdf_bytes)
+    el = PaperElement(
+        element_id="e1",
+        element_type="paragraph",
+        page_number=1,
+        bbox=[72.0, 600.0, 420.0, 612.0],
+        text=quote_text,
+        locator="page:1:el:e1:bbox:72.0,600.0,420.0,612.0",
+    )
+    paper = StructuredPaper(
+        source_path="paper.pdf",
+        source_sha256=sha,
+        title="Test Paper",
+        metadata=PaperParseMetadata(
+            parser_name="opendataloader_pdf" if not is_synthetic else "synthetic_fixture",
+            page_count=1,
+            element_count=1,
+            table_count=0,
+            figure_count=0,
+            character_count=len(quote_text),
+            extracted_at_utc="2026-12-31T00:00:00+00:00",
+            is_complete=True,
+            is_synthetic=is_synthetic,
+        ),
+        full_text=quote_text,
+        elements=[el],
+    )
+    return paper, pdf_path
+
+
 def _make_paper(
     *,
     quote_text: str = "We train with learning rate = 0.001.",
@@ -301,12 +342,13 @@ def test_synthetic_paper_rejected_for_real_reproduction_target() -> None:
     ],
 )
 def test_code_resolution_requires_confirmed_consumed(
+    tmp_path: Path,
     evidence_state: str,
     expected_status: str,
     expected_matched: int,
     expected_candidates: int,
 ) -> None:
-    paper = _make_paper()
+    paper, pdf_path = _make_paper_and_pdf(tmp_path)
     ev = PaperEvidence(
         quote="We train with learning rate = 0.001.",
         locator="page:1:el:e1:bbox:72.0,600.0,420.0,612.0",
@@ -320,15 +362,118 @@ def test_code_resolution_requires_confirmed_consumed(
         target_sha256=sha256_canonical_json(target.model_dump()),
         repo_report=_make_repo_report([_lr_setting(evidence_state=evidence_state)]),
         paper=paper,
+        original_pdf_path=pdf_path,
     )
     item = recon.items[0]
     assert item.paper_evidence_verified is True
+    assert recon.original_pdf_sha256 == paper.source_sha256
     assert item.finding == "match"
     assert item.resolution_status == expected_status
     assert recon.direction_a_matched == expected_matched
     assert recon.direction_a_candidate_matches == expected_candidates
     expected_overall = "reconciled" if expected_status == "resolved" else "needs_review"
     assert recon.overall_status == expected_overall
+
+
+@pytest.mark.parametrize(
+    ("bad_locator", "description"),
+    [
+        ("page:1", "page-only"),
+        ("bbox:72.0,600.0,420.0,612.0", "bbox-only"),
+        ("page:1:bbox:72.0,600.0,420.0,612.0", "page+bbox without element"),
+        ("page:1:el:wrong_el", "correct page wrong element"),
+        ("page:2:el:e1", "correct element wrong page"),
+    ],
+)
+def test_strict_locator_rejects_incomplete_or_mismatched_locators(
+    tmp_path: Path, bad_locator: str, description: str
+) -> None:
+    paper, pdf_path = _make_paper_and_pdf(tmp_path)
+    ev = PaperEvidence(
+        quote="We train with learning rate = 0.001.",
+        locator=bad_locator,
+        source_sha256=paper.source_sha256,
+        verified=True,
+    )
+    target = _make_target(evidence=ev)
+    _, recon = reconcile_paper_and_repo(
+        run_id="loc-strict",
+        target=target,
+        target_sha256=sha256_canonical_json(target.model_dump()),
+        repo_report=_make_repo_report([_lr_setting()]),
+        paper=paper,
+        original_pdf_path=pdf_path,
+    )
+    assert recon.items[0].paper_evidence_verified is False, description
+    assert recon.direction_a_matched == 0
+
+
+def test_real_reproduction_rejects_missing_pdf_and_tampered_structured_hash(
+    tmp_path: Path,
+) -> None:
+    paper, pdf_path = _make_paper_and_pdf(tmp_path)
+    ev = PaperEvidence(
+        quote="We train with learning rate = 0.001.",
+        locator="page:1:el:e1:bbox:72.0,600.0,420.0,612.0",
+        source_sha256=paper.source_sha256,
+        verified=True,
+    )
+    target = _make_target(evidence=ev)
+
+    # Missing original PDF for real reproduction MUST fail.
+    _, recon_missing = reconcile_paper_and_repo(
+        run_id="missing-pdf",
+        target=target,
+        target_sha256=sha256_canonical_json(target.model_dump()),
+        repo_report=_make_repo_report([_lr_setting()]),
+        paper=paper,
+        original_pdf_path=None,
+    )
+    assert recon_missing.items[0].paper_evidence_verified is False
+    assert any("original paper PDF" in i for i in recon_missing.items[0].paper_evidence_issues)
+
+    # Tampered PDF bytes (hash mismatch vs StructuredPaper) MUST fail.
+    tampered_pdf = tmp_path / "tampered.pdf"
+    tampered_pdf.write_bytes(pdf_path.read_bytes() + b"%tampered")
+    _, recon_tampered = reconcile_paper_and_repo(
+        run_id="tampered-pdf",
+        target=target,
+        target_sha256=sha256_canonical_json(target.model_dump()),
+        repo_report=_make_repo_report([_lr_setting()]),
+        paper=paper,
+        original_pdf_path=tampered_pdf,
+    )
+    assert recon_tampered.items[0].paper_evidence_verified is False
+    assert any(
+        "does not match original PDF" in i for i in recon_tampered.items[0].paper_evidence_issues
+    )
+
+    # CLI audit-config must reject mismatched original PDF vs StructuredPaper loudly.
+    runs_dir = tmp_path / "runs"
+    run_dir = runs_dir / "cli-tampered"
+    run_dir.mkdir(parents=True)
+    paper_file = tmp_path / "paper.json"
+    paper_file.write_text(json.dumps(paper.model_dump()), encoding="utf-8")
+    target_file = tmp_path / "target.json"
+    target_file.write_text(json.dumps(target.model_dump()), encoding="utf-8")
+    (run_dir / "repository_intelligence.json").write_text(
+        json.dumps(_make_repo_report([_lr_setting()]).model_dump()), encoding="utf-8"
+    )
+    rc = main(
+        [
+            "--runs-dir",
+            str(runs_dir),
+            "audit-config",
+            "cli-tampered",
+            "--target",
+            str(target_file),
+            "--paper",
+            str(paper_file),
+            "--paper-pdf",
+            str(tampered_pdf),
+        ]
+    )
+    assert rc == 2
 
 
 def test_multiple_conflicting_definitions_and_env_var_stay_needs_review() -> None:
