@@ -1,6 +1,8 @@
 # Case A R Package Dependency Provenance (`10.1371/journal.pone.0353489`)
 
-> **NO VERSIONS GUESSED. NO `renv.lock` FABRICATED. NO PACKAGES INSTALLED.**
+> **NO AUTHOR-ORIGINAL VERSIONS GUESSED. NO `renv.lock` FABRICATED. NO PACKAGES INSTALLED.**
+>
+> *Milestone 4D.5 update:* Exact **reconstructed candidate** snapshot closures are now resolved reproducibly from Posit Package Manager metadata in [CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md](CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md) (`2026-01-29` primary: `118` packages, `glmnet 4.1-10`; `2026-07-28` sensitivity: `119` packages, `glmnet 5.0`). All **author-original** versions in the table below remain **`unresolved`**.
 
 Primary-source inspection of:
 1. Paper PDF (`acab478ab5f567ca00bef434d6af7a7b1d28384e01877d5bf51cde7289485f3d`): mentions `glmnet`, `pROC`, `rsample`, `yardstick`, and `tidyverse` **without version numbers**.

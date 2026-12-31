@@ -1,35 +1,45 @@
 # Case A Runtime Provenance Preflight — `10.1371/journal.pone.0353489`
 
-> **STATUS: METADATA PREFLIGHT ONLY — NOT APPROVED, NOT BUILT, NOT EXECUTED, TARGET NOT FROZEN**
+> **STATUS: METADATA PREFLIGHT ONLY (MILESTONE 4D.5) — NOT APPROVED, NOT BUILT, NOT EXECUTED, TARGET NOT FROZEN**
 >
-> **CRITICAL PROVENANCE DISTINCTION:** Every package version in this report is a
-> **reconstructed candidate snapshot version** from Posit Package Manager (PPM)
-> public metadata (`PACKAGES` DCF index). **None** are verified author-original
-> versions because the author repository (`788f6280c2bc823d55885b0044ba18a564e24ef1`)
-> contains no `renv.lock`, `sessionInfo.txt`, or `DESCRIPTION`.
->
-> **Zero installs, zero `.tar.gz` downloads, zero Docker layer pulls/builds/runs,
-> zero R executions, and zero approval-JSON mutations were performed.**
+> **CRITICAL PROVENANCE DISTINCTION:**
+> - **Metric definition:** Verified from publisher PDF text extraction (`page:9:el:306`, PMC Eq. 12 corroboration, Table 1 `0.012`, `R Script.R:L148`). Visual PDF screenshot confirmation remains **`pending`**.
+> - **Candidate ARM64 image digest:** Resolved from public registry metadata (`sha256:ae8a036c...`) but **not yet approved or bound** (`approved_image_digest: null`).
+> - **Reconstructed package versions:** Resolved strictly from exact PPM snapshot metadata (`2026-01-29` primary candidate, `2026-07-28` sensitivity comparison).
+> - **Author-original package versions:** Remain **`unresolved` / unknown** (no `renv.lock`, `sessionInfo.txt`, or `DESCRIPTION` in author repo `788f6280...`).
+> - **All 3 human approvals remain `pending`; `target_frozen = false`; runtime `approved = false`.**
 
 ---
 
-## 1. Metric Context (Definition-Level Verification Only)
+## 1. Exact Posit Package Manager Snapshot Resolution
 
-- Paper DOI: `10.1371/journal.pone.0353489` (*PLOS One* 21(7): e0353489; received `2026-01-29`, accepted `2026-06-24`, published `2026-07-28`).
-- Official PLOS PDF Equation 12 (Section 4.4.1, p. 9): `Brier = (1/n) * sum((p_hat_i - y_i)^2)`.
-- Published Table 1 (p. 10): Elastic-Net Brier = `0.012`.
-- Original script (`R Script.R:L148`): `brier <- mean((p_hat - y_true)^2)`.
-- **State:** Scientifically verified at the definition level; target **NOT frozen** yet and all three approval decisions in `examples/case_a_approval_packet.json` remain strictly **`pending`**.
+Queried reproducibly via [scripts/query_ppm_provenance.py](../scripts/query_ppm_provenance.py) (stdlib only, metadata only, **zero package archives downloaded**):
+
+- **Transaction-dates API:** `https://packagemanager.posit.co/__api__/repos/cran/transaction-dates` → `HTTP 200` (`2074` entries)
+  - Raw JSON SHA-256: `25b601e4489349c80eb83a77e1f3ad0c8c8807a636148837910b164a10ecf95b`
+  - Headers: `date: Thu, 31 Dec 2026 10:35:39 GMT`, `x-repository-type: RSPM`, `cache-control: no-cache, no-store, must-revalidate`
+
+| Requested Date | Actual Resolved Date | Exact Match? | API `transaction_id` | HTTP | Raw `PACKAGES` Bytes | Raw `PACKAGES` SHA-256 | Total CRAN Pkgs |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `2025-12-15` *(dataset download)* | **`2025-12-15`** | **Yes** (`exact_match=True`) | `0` *(see note)* | `200` | `4,708,883` | `2f0117338c198a303f87115f2cf810c5b9cb45ae9b04625e4bdfc38ad7759cbc` | `23,072` |
+| **`2026-01-29`** *(paper received — PRIMARY)* | **`2026-01-29`** | **Yes** (`exact_match=True`) | `0` *(see note)* | `200` | `4,731,943` | `04bcced21bd060282ee67579548396a23c48cfabac5b71fa1e69c74e257b13ef` | `23,100` |
+| `2026-07-28` *(published — SENSITIVITY)* | **`2026-07-28`** | **Yes** (`exact_match=True`) | `0` *(see note)* | `200` | `5,114,676` | `16710932571632f57e42a35c15edc7f6ea753ab97bda5aef28201eec3807ef33` | `24,414` |
+
+*API note:* All three entries returned `alias == resolved_date`, `repo_id: 2`, `source_id: 1`, and `transaction_id: 0` from `__api__/repos/cran/transaction-dates`. Therefore, the unique immutable identifier exposed by that public endpoint is the resolved `alias`/`date` combined with the raw `PACKAGES` SHA-256 above — **not** a unique non-zero integer transaction ID.
+
+### 1.1 Raw Metadata Retention (Outside Git)
+Per zero-bloat policy, raw 4.7–5.1 MB `PACKAGES` files are stored **outside Git** under `~/.scientist-bot/preflight/ppm-4d5/raw/` (`cran_2025-12-15_src_PACKAGES`, `cran_2026-01-29_src_PACKAGES`, `cran_2026-07-28_src_PACKAGES`). Anyone can reproduce these exact digests by running:
+
+```bash
+python scripts/query_ppm_provenance.py --dates 2025-12-15 2026-01-29 2026-07-28 \
+  --save-raw-dir ~/.scientist-bot/preflight/ppm-4d5/raw --output /tmp/ppm_check.json
+```
 
 ---
 
-## 2. Workstream 1 — Package Provenance & Snapshot-Date Assessment
+## 2. Direct 10 Package Version Comparison
 
-### 2.1 Snapshot Date Comparison (Official Posit Package Manager Metadata)
-
-Queried live on `2026-12-31` (read-only plain-text `PACKAGES` DCF index only; zero package archives downloaded):
-
-| Package | `2025-12-15` *(dataset download)* | `2026-01-29` *(paper received)* | `2026-07-28` *(published)* | Author-Original Version |
+| Package | `2025-12-15` *(reconstructed)* | **`2026-01-29`** *(primary reconstructed)* | `2026-07-28` *(sensitivity reconstructed)* | Author-Original |
 | --- | --- | --- | --- | --- |
 | `broom` | `1.0.11` | `1.0.12` | `1.0.13` | **`unresolved`** |
 | `forcats` | `1.0.1` | `1.0.1` | `1.0.1` | **`unresolved`** |
@@ -42,205 +52,353 @@ Queried live on `2026-12-31` (read-only plain-text `PACKAGES` DCF index only; ze
 | `tidyverse` | `2.0.0` | `2.0.0` | `2.0.0` | **`unresolved`** |
 | `yardstick` | `1.3.2` | `1.3.2` | `1.4.0` | **`unresolved`** |
 
-- Endpoint checks:
-  - `https://packagemanager.posit.co/cran/2026-07-28/src/contrib/PACKAGES` → `HTTP 200` (`24,414` packages)
-  - `https://packagemanager.posit.co/cran/2026-01-29/src/contrib/PACKAGES` → `HTTP 200` (`23,100` packages)
-  - `https://packagemanager.posit.co/cran/2025-12-15/src/contrib/PACKAGES` → `HTTP 200` (`23,072` packages)
-  - `https://packagemanager.posit.co/cran/__linux__/noble/2026-07-28/src/contrib/PACKAGES` → `HEAD HTTP 200`
-  - `https://packagemanager.posit.co/cran/__linux__/noble/2026-01-29/src/contrib/PACKAGES` → `HEAD HTTP 200`
+- **Primary recommendation:** **`2026-01-29`** (`exact_match=True`, `glmnet 4.1-10`, `rsample 1.3.1`, `fs 1.6.6`, `yardstick 1.3.2`).
+- **Sensitivity comparison:** **`2026-07-28`** (`exact_match=True`, `glmnet 5.0`, `rsample 1.3.2`, `fs 2.1.0`, `yardstick 1.4.0`).
+- **Closure delta (`2026-01-29` vs `2026-07-28`):**
+  - Only in `2026-07-28`: `['otel']`
+  - Only in `2026-01-29`: `[]`
 
-### 2.2 Snapshot Date Recommendation
+---
 
-- **Candidate `2026-07-28` (publication date) is NOT the strongest primary snapshot.** Between paper receipt (`2026-01-29`) and publication (`2026-07-28`), **`glmnet` underwent a major release bump (`4.1-10` → `5.0`)**, `fs` jumped `1.6.6` → `2.1.0`, `yardstick` moved `1.3.2` → `1.4.0`, and `rsample` moved `1.3.1` → `1.3.2`.
-- **Recommendation:** Use **`2026-01-29` (paper received date)** as the **primary reconstructed snapshot** (matching `2025-12-15` on `glmnet 4.1-10`, `rsample 1.3.1`, `pROC 1.19.0.1`, `fs 1.6.6`, `yardstick 1.3.2`, `tidyverse 2.0.0`, `glue 1.8.0`, `forcats 1.0.1`, `patchwork 1.3.2`; differing only by `broom 1.0.12` vs `1.0.11`).
-- Keep **`2026-07-28`** (`glmnet 5.0`) as an optional **sensitivity-check snapshot** after the primary run to measure whether the major `glmnet` bump shifts CV selection or Brier score.
-- *Caveat:* Neither date is proven to match the authors' actual Windows workstation installation.
+## 3. Complete Runtime Dependency Closures (`Depends`, `Imports`, `LinkingTo`; `Suggests` Excluded)
 
-### 2.3 Numerical-Risk Dependencies
+### 3.1 Primary Candidate: `2026-01-29` (`118` Non-Base CRAN Packages)
 
-1. **`glmnet` (CRITICAL):** Major jump `4.1-10` → `5.0` between submission and publication; compiles C++/Fortran via `Rcpp` + `RcppEigen`. Directly controls CV deviance, selected `lambda`/`alpha`, and Elastic-Net Brier score.
-2. **`rsample` (CRITICAL):** `1.3.1` → `1.3.2`; controls `initial_split(dat, prop = 0.80, strata = y)`. Any stratification/RNG change alters the exact 454/115 train-test partition.
-3. **`pROC` (HIGH):** `1.19.0.1` across all 3 dates; compiles C++ via `Rcpp`. Drives AUC and Youden threshold tie-breaking (does not affect the raw Brier formula `mean((p_hat - y_true)^2)`).
-4. **Indirect numerical/RNG stack:** `Rcpp`, `RcppEigen`, `Matrix` (base recommended), `cpp11`, `dplyr`, `vctrs`, `purrr`.
+- **Hard runtime fields used:** `Depends`, `Imports`, `LinkingTo` (`Suggests` tracked separately: **`198`** optional packages excluded).
+- **Package count:** **`118`** (`0` missing/archived/unresolved).
+- **Compilation required (`NeedsCompilation: yes`):** **`58`**.
+- **Verified license totals (sum = `118`):**
+  - `Apache License (== 2.0)`: `2`
+  - `Apache License (== 2.0) | file LICENSE`: `1`
+  - `Apache License 2.0`: `1`
+  - `BSD_3_clause + file LICENCE`: `1`
+  - `BSD_3_clause + file LICENSE`: `1`
+  - `GPL`: `3`
+  - `GPL (>= 2)`: `4`
+  - `GPL (>= 2) | file LICENSE`: `1`
+  - `GPL (>= 3)`: `3`
+  - `GPL-2`: `1`
+  - `GPL-2 | GPL-3`: `4`
+  - `GPL-3`: `3`
+  - `LGPL (>= 2.1)`: `5`
+  - `MIT + file LICENSE`: `85`
+  - `MIT + file LICENSE | Unlimited`: `1`
+  - `MPL-2.0 | file LICENSE`: `1`
+  - `file LICENSE`: `1`
 
-### 2.4 Compilation, System Libraries & ARM64 Caveat
-
-- Out of **`119` resolved non-base CRAN packages** at `2026-07-28` (`0` missing): **`58` require compilation (`NeedsCompilation: yes`)**.
-- **Important ARM64 caveat:** Posit Package Manager's Ubuntu Noble binary URL returned `HEAD 200` for the metadata index, **but ARM64 precompiled binaries must not be assumed available** without inspecting the architecture-specific binary index/headers. Build planning should assume **`linux/arm64` may compile `58` packages from source** (requiring `build-essential`, `gfortran`, `pkg-config`, and `-dev` headers).
-- **License summary across all 119 packages (`2026-07-28` DCF):**
-  - `MIT + file LICENSE`: `87` (`+1` `MIT + file LICENSE | Unlimited` on `labeling`)
-  - `GPL` / `GPL-2` / `GPL-3` / `GPL (>= 2)` / `GPL (>= 3)` / `GPL-2 | GPL-3`: `19` (`glmnet` = `GPL-2`, `pROC` = `GPL (>= 3)`, `Rcpp` = `GPL (>= 2)`, `RcppEigen` = `GPL (>= 2) | file LICENSE`)
-  - `Apache License` (2.0 / >=2): `6`
-  - `LGPL (>= 2.1)`: `3` (`DBI`, `globals`, `parallelly`)
-  - `BSD_3_clause`: `2` (`selectr`, `yaml`)
-  - `MPL-2.0 | file LICENSE`: `1` (`data.table`)
-  - **`file LICENSE` (non-SPDX shorthand): `1` (`stringi 1.8.7`)** — inspect its `LICENSE` file during build before final redistribution clearance.
-- **Note:** All licenses above are from the CRAN DCF index; none prohibit local scientific reproduction.
-
-### 2.5 Complete Transitive Dependency Tree (`2026-07-28`, 119 Non-Base CRAN Packages)
-
-*Note: Base/recommended R packages bundled with R 4.5.0 (`base`, `stats`, `utils`, `Matrix`, `MASS`, `survival`, etc.) are excluded from the CRAN closure count. These are **reconstructed** `2026-07-28` versions, **not** author-original versions.*
-
-| Package | Version (`2026-07-28`) | License (CRAN DCF) | Compile? | LinkingTo |
+| Package | Version (`2026-01-29`) | License (CRAN DCF) | Compile? | Hard Deps (`Depends`/`Imports`/`LinkingTo`) |
 | --- | --- | --- | --- | --- |
-| `DBI` | `1.3.0` | `LGPL (>= 2.1)` | no | — |
-| `R6` | `2.6.1` | `MIT + file LICENSE` | no | — |
-| `RColorBrewer` | `1.1-3` | `Apache License 2.0` | no | — |
-| `Rcpp` | `1.1.2` | `GPL (>= 2)` | yes | — |
-| `RcppEigen` | `0.3.4.0.2` | `GPL (>= 2) | file LICENSE` | yes | Rcpp |
-| `S7` | `0.2.2` | `MIT + file LICENSE` | yes | — |
-| `askpass` | `1.2.1` | `MIT + file LICENSE` | yes | — |
-| `backports` | `1.5.1` | `GPL-2 | GPL-3` | yes | — |
-| `base64enc` | `0.1-6` | `GPL-2 | GPL-3` | yes | — |
-| `bit` | `4.6.0` | `GPL-2 | GPL-3` | yes | — |
-| `bit64` | `4.8.2` | `GPL-2 | GPL-3` | yes | — |
-| `blob` | `1.3.0` | `MIT + file LICENSE` | no | — |
-| `broom` | `1.0.13` | `MIT + file LICENSE` | no | — |
-| `bslib` | `0.11.0` | `MIT + file LICENSE` | no | — |
-| `cachem` | `1.1.0` | `MIT + file LICENSE` | yes | — |
-| `callr` | `3.8.0` | `MIT + file LICENSE` | no | — |
-| `cellranger` | `1.1.0` | `MIT + file LICENSE` | no | — |
-| `cli` | `3.6.6` | `MIT + file LICENSE` | yes | — |
-| `clipr` | `0.8.1` | `GPL-3` | no | — |
-| `conflicted` | `1.2.0` | `MIT + file LICENSE` | no | — |
-| `cpp11` | `0.5.5` | `MIT + file LICENSE` | no | — |
-| `crayon` | `1.5.3` | `MIT + file LICENSE` | no | — |
-| `curl` | `7.1.0` | `MIT + file LICENSE` | yes | — |
-| `data.table` | `1.18.4` | `MPL-2.0 | file LICENSE` | yes | — |
-| `dbplyr` | `2.6.0` | `MIT + file LICENSE` | no | — |
-| `digest` | `0.6.39` | `GPL (>= 2)` | yes | — |
-| `dplyr` | `1.2.1` | `MIT + file LICENSE` | yes | — |
-| `dtplyr` | `1.3.3` | `MIT + file LICENSE` | no | — |
-| `evaluate` | `1.0.5` | `MIT + file LICENSE` | no | — |
+| `DBI` | `1.2.3` | `LGPL (>= 2.1)` | no | R, methods |
+| `R6` | `2.6.1` | `MIT + file LICENSE` | no | R |
+| `RColorBrewer` | `1.1-3` | `Apache License 2.0` | no | R |
+| `Rcpp` | `1.1.1` | `GPL (>= 2)` | yes | R, methods, utils |
+| `RcppEigen` | `0.3.4.0.2` | `GPL (>= 2) | file LICENSE` | yes | R, Rcpp, stats, utils |
+| `S7` | `0.2.1` | `MIT + file LICENSE` | yes | R, utils |
+| `askpass` | `1.2.1` | `MIT + file LICENSE` | yes | sys |
+| `backports` | `1.5.0` | `GPL-2 | GPL-3` | yes | R |
+| `base64enc` | `0.1-3` | `GPL-2 | GPL-3` | yes | R |
+| `bit` | `4.6.0` | `GPL-2 | GPL-3` | yes | R |
+| `bit64` | `4.6.0-1` | `GPL-2 | GPL-3` | yes | R, bit, graphics, methods, stats, utils |
+| `blob` | `1.3.0` | `MIT + file LICENSE` | no | methods, rlang, vctrs |
+| `broom` | `1.0.12` | `MIT + file LICENSE` | no | R, backports, cli, dplyr, generics, glue, lifecycle, purrr, rlang, stringr, tibble, tidyr |
+| `bslib` | `0.10.0` | `MIT + file LICENSE` | no | R, base64enc, cachem, fastmap, grDevices, htmltools, jquerylib, jsonlite, lifecycle, memoise, mime, rlang, sass |
+| `cachem` | `1.1.0` | `MIT + file LICENSE` | yes | fastmap, rlang |
+| `callr` | `3.7.6` | `MIT + file LICENSE` | no | R, R6, processx, utils |
+| `cellranger` | `1.1.0` | `MIT + file LICENSE` | no | R, rematch, tibble |
+| `cli` | `3.6.5` | `MIT + file LICENSE` | yes | R, utils |
+| `clipr` | `0.8.0` | `GPL-3` | no | utils |
+| `conflicted` | `1.2.0` | `MIT + file LICENSE` | no | R, cli, memoise, rlang |
+| `cpp11` | `0.5.3` | `MIT + file LICENSE` | no | R |
+| `crayon` | `1.5.3` | `MIT + file LICENSE` | no | grDevices, methods, utils |
+| `curl` | `7.0.0` | `MIT + file LICENSE` | yes | R |
+| `data.table` | `1.18.2.1` | `MPL-2.0 | file LICENSE` | yes | R, methods |
+| `dbplyr` | `2.5.1` | `MIT + file LICENSE` | no | DBI, R, R6, blob, cli, dplyr, glue, lifecycle, magrittr, methods, pillar, purrr, rlang, tibble, tidyr, tidyselect, utils, vctrs, withr |
+| `digest` | `0.6.39` | `GPL (>= 2)` | yes | R, utils |
+| `dplyr` | `1.1.4` | `MIT + file LICENSE` | yes | R, R6, cli, generics, glue, lifecycle, magrittr, methods, pillar, rlang, tibble, tidyselect, utils, vctrs |
+| `dtplyr` | `1.3.2` | `MIT + file LICENSE` | no | R, cli, data.table, dplyr, glue, lifecycle, rlang, tibble, tidyselect, vctrs |
+| `evaluate` | `1.0.5` | `MIT + file LICENSE` | no | R |
 | `farver` | `2.1.2` | `MIT + file LICENSE` | yes | — |
 | `fastmap` | `1.2.0` | `MIT + file LICENSE` | yes | — |
-| `fontawesome` | `0.5.3` | `MIT + file LICENSE` | no | — |
-| `forcats` | `1.0.1` | `MIT + file LICENSE` | no | — |
-| `foreach` | `1.5.2` | `Apache License (== 2.0)` | no | — |
-| `fs` | `2.1.0` | `MIT + file LICENSE` | yes | — |
-| `furrr` | `0.4.0` | `MIT + file LICENSE` | no | — |
-| `future` | `1.75.0` | `Apache License (>= 2)` | no | — |
-| `gargle` | `1.6.1` | `MIT + file LICENSE` | no | — |
-| `generics` | `0.1.4` | `MIT + file LICENSE` | no | — |
-| `ggplot2` | `4.0.3` | `MIT + file LICENSE` | no | — |
-| `glmnet` | `5.0` | `GPL-2` | yes | RcppEigen, Rcpp |
-| `globals` | `0.19.1` | `LGPL (>= 2.1)` | no | — |
-| `glue` | `1.8.1` | `MIT + file LICENSE` | yes | — |
-| `googledrive` | `2.1.2` | `MIT + file LICENSE` | no | — |
-| `googlesheets4` | `1.1.2` | `MIT + file LICENSE` | no | — |
-| `gtable` | `0.3.6` | `MIT + file LICENSE` | no | — |
-| `hardhat` | `1.4.3` | `MIT + file LICENSE` | no | — |
-| `haven` | `2.5.5` | `MIT + file LICENSE` | yes | cpp11 |
-| `highr` | `0.12` | `GPL` | no | — |
-| `hms` | `1.1.4` | `MIT + file LICENSE` | no | — |
-| `htmltools` | `0.5.9` | `GPL (>= 2)` | yes | — |
-| `httr` | `1.4.8` | `MIT + file LICENSE` | no | — |
-| `ids` | `1.0.1` | `MIT + file LICENSE` | no | — |
-| `isoband` | `0.3.0` | `MIT + file LICENSE` | yes | cpp11 |
-| `iterators` | `1.0.14` | `Apache License (== 2.0)` | no | — |
-| `jquerylib` | `0.1.4` | `MIT + file LICENSE` | no | — |
-| `jsonlite` | `2.0.0` | `MIT + file LICENSE` | yes | — |
-| `knitr` | `1.51` | `GPL` | no | — |
-| `labeling` | `0.4.3` | `MIT + file LICENSE | Unlimited` | no | — |
-| `lifecycle` | `1.0.5` | `MIT + file LICENSE` | no | — |
-| `listenv` | `1.0.0` | `Apache License (>= 2)` | no | — |
-| `lubridate` | `1.9.5` | `MIT + file LICENSE` | yes | — |
-| `magrittr` | `2.0.5` | `MIT + file LICENSE` | yes | — |
-| `memoise` | `2.0.1` | `MIT + file LICENSE` | no | — |
-| `mime` | `0.13` | `GPL` | yes | — |
-| `modelr` | `0.1.11` | `GPL-3` | no | — |
-| `openssl` | `2.4.2` | `MIT + file LICENSE` | yes | — |
-| `otel` | `0.2.0` | `MIT + file LICENSE` | no | — |
-| `pROC` | `1.19.0.1` | `GPL (>= 3)` | yes | Rcpp |
-| `parallelly` | `1.48.0` | `LGPL (>= 2.1)` | yes | — |
-| `patchwork` | `1.3.2` | `MIT + file LICENSE` | no | — |
-| `pillar` | `1.11.1` | `MIT + file LICENSE` | no | — |
-| `pkgconfig` | `2.0.3` | `MIT + file LICENSE` | no | — |
-| `prettyunits` | `1.2.0` | `MIT + file LICENSE` | no | — |
-| `processx` | `3.9.0` | `MIT + file LICENSE` | yes | — |
-| `progress` | `1.2.3` | `MIT + file LICENSE` | no | — |
-| `ps` | `1.9.3` | `MIT + file LICENSE` | yes | — |
-| `purrr` | `1.2.2` | `MIT + file LICENSE` | yes | cli |
-| `ragg` | `1.5.2` | `MIT + file LICENSE` | yes | systemfonts, textshaping |
-| `rappdirs` | `0.3.4` | `MIT + file LICENSE` | yes | — |
-| `readr` | `2.2.0` | `MIT + file LICENSE` | yes | cpp11, tzdb |
-| `readxl` | `1.5.0` | `MIT + file LICENSE` | yes | cpp11, progress |
+| `fontawesome` | `0.5.3` | `MIT + file LICENSE` | no | R, htmltools, rlang |
+| `forcats` | `1.0.1` | `MIT + file LICENSE` | no | R, cli, glue, lifecycle, magrittr, rlang, tibble |
+| `foreach` | `1.5.2` | `Apache License (== 2.0)` | no | R, codetools, iterators, utils |
+| `fs` | `1.6.6` | `MIT + file LICENSE` | yes | R, methods |
+| `furrr` | `0.3.1` | `MIT + file LICENSE` | no | R, future, globals, lifecycle, purrr, rlang, vctrs |
+| `future` | `1.69.0` | `LGPL (>= 2.1)` | no | R, digest, globals, listenv, parallel, parallelly, utils |
+| `gargle` | `1.6.0` | `MIT + file LICENSE` | no | R, cli, fs, glue, httr, jsonlite, lifecycle, openssl, rappdirs, rlang, stats, utils, withr |
+| `generics` | `0.1.4` | `MIT + file LICENSE` | no | R, methods |
+| `ggplot2` | `4.0.1` | `MIT + file LICENSE` | no | R, S7, cli, grDevices, grid, gtable, isoband, lifecycle, rlang, scales, stats, vctrs, withr |
+| `glmnet` | `4.1-10` | `GPL-2` | yes | Matrix, R, Rcpp, RcppEigen, foreach, methods, shape, survival, utils |
+| `globals` | `0.18.0` | `LGPL (>= 2.1)` | no | R, codetools |
+| `glue` | `1.8.0` | `MIT + file LICENSE` | yes | R, methods |
+| `googledrive` | `2.1.2` | `MIT + file LICENSE` | no | R, cli, gargle, glue, httr, jsonlite, lifecycle, magrittr, pillar, purrr, rlang, tibble, utils, uuid, vctrs, withr |
+| `googlesheets4` | `1.1.2` | `MIT + file LICENSE` | no | R, cellranger, cli, curl, gargle, glue, googledrive, httr, ids, lifecycle, magrittr, methods, purrr, rematch2, rlang, tibble, utils, vctrs, withr |
+| `gtable` | `0.3.6` | `MIT + file LICENSE` | no | R, cli, glue, grid, lifecycle, rlang, stats |
+| `hardhat` | `1.4.2` | `MIT + file LICENSE` | no | R, cli, glue, rlang, sparsevctrs, tibble, vctrs |
+| `haven` | `2.5.5` | `MIT + file LICENSE` | yes | R, cli, cpp11, forcats, hms, lifecycle, methods, readr, rlang, tibble, tidyselect, vctrs |
+| `highr` | `0.11` | `GPL` | no | R, xfun |
+| `hms` | `1.1.4` | `MIT + file LICENSE` | no | cli, lifecycle, methods, pkgconfig, rlang, vctrs |
+| `htmltools` | `0.5.9` | `GPL (>= 2)` | yes | R, base64enc, digest, fastmap, grDevices, rlang, utils |
+| `httr` | `1.4.7` | `MIT + file LICENSE` | no | R, R6, curl, jsonlite, mime, openssl |
+| `ids` | `1.0.1` | `MIT + file LICENSE` | no | openssl, uuid |
+| `isoband` | `0.3.0` | `MIT + file LICENSE` | yes | cli, cpp11, grid, rlang, utils |
+| `iterators` | `1.0.14` | `Apache License (== 2.0)` | no | R, utils |
+| `jquerylib` | `0.1.4` | `MIT + file LICENSE` | no | htmltools |
+| `jsonlite` | `2.0.0` | `MIT + file LICENSE` | yes | methods |
+| `knitr` | `1.51` | `GPL` | no | R, evaluate, highr, methods, tools, xfun, yaml |
+| `labeling` | `0.4.3` | `MIT + file LICENSE | Unlimited` | no | graphics, stats |
+| `lifecycle` | `1.0.5` | `MIT + file LICENSE` | no | R, cli, rlang |
+| `listenv` | `0.10.0` | `LGPL (>= 2.1)` | no | R |
+| `lubridate` | `1.9.4` | `GPL (>= 2)` | yes | R, generics, methods, timechange |
+| `magrittr` | `2.0.4` | `MIT + file LICENSE` | yes | R |
+| `memoise` | `2.0.1` | `MIT + file LICENSE` | no | cachem, rlang |
+| `mime` | `0.13` | `GPL` | yes | tools |
+| `modelr` | `0.1.11` | `GPL-3` | no | R, broom, magrittr, purrr, rlang, tibble, tidyr, tidyselect, vctrs |
+| `openssl` | `2.3.4` | `MIT + file LICENSE` | yes | askpass |
+| `pROC` | `1.19.0.1` | `GPL (>= 3)` | yes | R, Rcpp, methods |
+| `parallelly` | `1.46.1` | `LGPL (>= 2.1)` | yes | parallel, tools, utils |
+| `patchwork` | `1.3.2` | `MIT + file LICENSE` | no | cli, farver, ggplot2, grDevices, graphics, grid, gtable, rlang, stats, utils |
+| `pillar` | `1.11.1` | `MIT + file LICENSE` | no | cli, glue, lifecycle, rlang, utf8, utils, vctrs |
+| `pkgconfig` | `2.0.3` | `MIT + file LICENSE` | no | utils |
+| `prettyunits` | `1.2.0` | `MIT + file LICENSE` | no | R |
+| `processx` | `3.8.6` | `MIT + file LICENSE` | yes | R, R6, ps, utils |
+| `progress` | `1.2.3` | `MIT + file LICENSE` | no | R, R6, crayon, hms, prettyunits |
+| `ps` | `1.9.1` | `MIT + file LICENSE` | yes | R, utils |
+| `purrr` | `1.2.1` | `MIT + file LICENSE` | yes | R, cli, lifecycle, magrittr, rlang, vctrs |
+| `ragg` | `1.5.0` | `MIT + file LICENSE` | yes | systemfonts, textshaping |
+| `rappdirs` | `0.3.4` | `MIT + file LICENSE` | yes | R |
+| `readr` | `2.1.6` | `MIT + file LICENSE` | yes | R, R6, cli, clipr, cpp11, crayon, hms, lifecycle, methods, rlang, tibble, tzdb, utils, vroom |
+| `readxl` | `1.4.5` | `MIT + file LICENSE` | yes | R, cellranger, cpp11, progress, tibble, utils |
 | `rematch` | `2.0.0` | `MIT + file LICENSE` | no | — |
-| `rematch2` | `2.1.2` | `MIT + file LICENSE` | no | — |
-| `reprex` | `2.1.1` | `MIT + file LICENSE` | no | — |
-| `rlang` | `1.3.0` | `MIT + file LICENSE` | yes | — |
-| `rmarkdown` | `2.31` | `GPL-3` | no | — |
-| `rsample` | `1.3.2` | `MIT + file LICENSE` | no | — |
-| `rstudioapi` | `0.19.0` | `MIT + file LICENSE` | no | — |
-| `rvest` | `1.0.5` | `MIT + file LICENSE` | no | — |
-| `sass` | `0.4.10` | `MIT + file LICENSE` | yes | — |
-| `scales` | `1.4.0` | `MIT + file LICENSE` | no | — |
-| `selectr` | `0.6-0` | `BSD_3_clause + file LICENCE` | no | — |
-| `shape` | `1.4.6.1` | `GPL (>= 3)` | no | — |
-| `slider` | `0.3.3` | `MIT + file LICENSE` | yes | vctrs |
-| `sparsevctrs` | `0.3.6` | `MIT + file LICENSE` | yes | — |
-| `stringi` | `1.8.7` | `file LICENSE` | yes | — |
-| `stringr` | `1.6.0` | `MIT + file LICENSE` | no | — |
+| `rematch2` | `2.1.2` | `MIT + file LICENSE` | no | tibble |
+| `reprex` | `2.1.1` | `MIT + file LICENSE` | no | R, callr, cli, clipr, fs, glue, knitr, lifecycle, rlang, rmarkdown, rstudioapi, utils, withr |
+| `rlang` | `1.1.7` | `MIT + file LICENSE` | yes | R, utils |
+| `rmarkdown` | `2.30` | `GPL-3` | no | R, bslib, evaluate, fontawesome, htmltools, jquerylib, jsonlite, knitr, methods, tinytex, tools, utils, xfun, yaml |
+| `rsample` | `1.3.1` | `MIT + file LICENSE` | no | R, cli, dplyr, furrr, generics, glue, lifecycle, methods, pillar, purrr, rlang, slider, tibble, tidyr, tidyselect, vctrs |
+| `rstudioapi` | `0.18.0` | `MIT + file LICENSE` | no | — |
+| `rvest` | `1.0.5` | `MIT + file LICENSE` | no | R, cli, glue, httr, lifecycle, magrittr, rlang, selectr, tibble, xml2 |
+| `sass` | `0.4.10` | `MIT + file LICENSE` | yes | R6, fs, htmltools, rappdirs, rlang |
+| `scales` | `1.4.0` | `MIT + file LICENSE` | no | R, R6, RColorBrewer, cli, farver, glue, labeling, lifecycle, rlang, viridisLite |
+| `selectr` | `0.5-1` | `BSD_3_clause + file LICENCE` | no | R, R6, methods, stringr |
+| `shape` | `1.4.6.1` | `GPL (>= 3)` | no | R, grDevices, graphics, stats |
+| `slider` | `0.3.3` | `MIT + file LICENSE` | yes | R, cli, rlang, vctrs, warp |
+| `sparsevctrs` | `0.3.6` | `MIT + file LICENSE` | yes | R, cli, rlang, vctrs |
+| `stringi` | `1.8.7` | `file LICENSE` | yes | R, stats, tools, utils |
+| `stringr` | `1.6.0` | `MIT + file LICENSE` | no | R, cli, glue, lifecycle, magrittr, rlang, stringi, vctrs |
 | `sys` | `3.4.3` | `MIT + file LICENSE` | yes | — |
-| `systemfonts` | `1.3.2` | `MIT + file LICENSE` | yes | cpp11 |
-| `textshaping` | `1.0.5` | `MIT + file LICENSE` | yes | cpp11, systemfonts |
-| `tibble` | `3.3.1` | `MIT + file LICENSE` | yes | — |
-| `tidyr` | `1.3.2` | `MIT + file LICENSE` | yes | cpp11 |
-| `tidyselect` | `1.2.1` | `MIT + file LICENSE` | yes | — |
-| `tidyverse` | `2.0.0` | `MIT + file LICENSE` | no | — |
-| `timechange` | `0.4.0` | `GPL (>= 3)` | yes | cpp11 |
-| `tinytex` | `0.60` | `MIT + file LICENSE` | no | — |
-| `tzdb` | `0.5.0` | `MIT + file LICENSE` | yes | cpp11 |
-| `utf8` | `1.2.6` | `Apache License (== 2.0) | file LICENSE` | yes | — |
-| `uuid` | `1.2-2` | `MIT + file LICENSE` | yes | — |
-| `vctrs` | `0.7.3` | `MIT + file LICENSE` | yes | — |
-| `viridisLite` | `0.4.3` | `MIT + file LICENSE` | no | — |
-| `vroom` | `1.7.1` | `MIT + file LICENSE` | yes | cpp11, progress, tzdb |
-| `warp` | `0.2.3` | `MIT + file LICENSE` | yes | — |
-| `withr` | `3.0.3` | `MIT + file LICENSE` | no | — |
-| `xfun` | `0.60` | `MIT + file LICENSE` | yes | — |
-| `xml2` | `1.6.0` | `MIT + file LICENSE` | yes | — |
+| `systemfonts` | `1.3.1` | `MIT + file LICENSE` | yes | R, base64enc, cpp11, grid, jsonlite, lifecycle, tools, utils |
+| `textshaping` | `1.0.4` | `MIT + file LICENSE` | yes | R, cpp11, lifecycle, stats, stringi, systemfonts, utils |
+| `tibble` | `3.3.1` | `MIT + file LICENSE` | yes | R, cli, lifecycle, magrittr, methods, pillar, pkgconfig, rlang, utils, vctrs |
+| `tidyr` | `1.3.2` | `MIT + file LICENSE` | yes | R, cli, cpp11, dplyr, glue, lifecycle, magrittr, purrr, rlang, stringr, tibble, tidyselect, utils, vctrs |
+| `tidyselect` | `1.2.1` | `MIT + file LICENSE` | yes | R, cli, glue, lifecycle, rlang, vctrs, withr |
+| `tidyverse` | `2.0.0` | `MIT + file LICENSE` | no | R, broom, cli, conflicted, dbplyr, dplyr, dtplyr, forcats, ggplot2, googledrive, googlesheets4, haven, hms, httr, jsonlite, lubridate, magrittr, modelr, pillar, purrr, ragg, readr, readxl, reprex, rlang, rstudioapi, rvest, stringr, tibble, tidyr, xml2 |
+| `timechange` | `0.3.0` | `GPL (>= 3)` | yes | R, cpp11 |
+| `tinytex` | `0.58` | `MIT + file LICENSE` | no | xfun |
+| `tzdb` | `0.5.0` | `MIT + file LICENSE` | yes | R, cpp11 |
+| `utf8` | `1.2.6` | `Apache License (== 2.0) | file LICENSE` | yes | R |
+| `uuid` | `1.2-2` | `MIT + file LICENSE` | yes | R |
+| `vctrs` | `0.7.1` | `MIT + file LICENSE` | yes | R, cli, glue, lifecycle, rlang |
+| `viridisLite` | `0.4.2` | `MIT + file LICENSE` | no | R |
+| `vroom` | `1.7.0` | `MIT + file LICENSE` | yes | R, bit64, cli, cpp11, crayon, glue, hms, lifecycle, methods, progress, rlang, stats, tibble, tidyselect, tzdb, vctrs, withr |
+| `warp` | `0.2.3` | `MIT + file LICENSE` | yes | R |
+| `withr` | `3.0.2` | `MIT + file LICENSE` | no | R, grDevices, graphics |
+| `xfun` | `0.56` | `MIT + file LICENSE` | yes | R, grDevices, stats, tools |
+| `xml2` | `1.5.2` | `MIT + file LICENSE` | yes | R, cli, methods, rlang |
 | `yaml` | `2.3.12` | `BSD_3_clause + file LICENSE` | yes | — |
-| `yardstick` | `1.4.0` | `MIT + file LICENSE` | yes | — |
+| `yardstick` | `1.3.2` | `MIT + file LICENSE` | yes | R, cli, dplyr, generics, hardhat, lifecycle, rlang, tibble, tidyselect, utils, vctrs, withr |
+
+### 3.2 Sensitivity Candidate: `2026-07-28` (`119` Non-Base CRAN Packages)
+
+- **Hard runtime fields used:** `Depends`, `Imports`, `LinkingTo` (`Suggests` tracked separately: **`201`** optional packages excluded).
+- **Package count:** **`119`** (`0` missing/archived/unresolved).
+- **Compilation required (`NeedsCompilation: yes`):** **`58`**.
+- **Verified license totals (sum = `119`):**
+  - `Apache License (== 2.0)`: `2`
+  - `Apache License (== 2.0) | file LICENSE`: `1`
+  - `Apache License (>= 2)`: `2`
+  - `Apache License 2.0`: `1`
+  - `BSD_3_clause + file LICENCE`: `1`
+  - `BSD_3_clause + file LICENSE`: `1`
+  - `GPL`: `3`
+  - `GPL (>= 2)`: `3`
+  - `GPL (>= 2) | file LICENSE`: `1`
+  - `GPL (>= 3)`: `3`
+  - `GPL-2`: `1`
+  - `GPL-2 | GPL-3`: `4`
+  - `GPL-3`: `3`
+  - `LGPL (>= 2.1)`: `3`
+  - `MIT + file LICENSE`: `87`
+  - `MIT + file LICENSE | Unlimited`: `1`
+  - `MPL-2.0 | file LICENSE`: `1`
+  - `file LICENSE`: `1`
+
+| Package | Version (`2026-07-28`) | License (CRAN DCF) | Compile? | Hard Deps (`Depends`/`Imports`/`LinkingTo`) |
+| --- | --- | --- | --- | --- |
+| `DBI` | `1.3.0` | `LGPL (>= 2.1)` | no | R, methods |
+| `R6` | `2.6.1` | `MIT + file LICENSE` | no | R |
+| `RColorBrewer` | `1.1-3` | `Apache License 2.0` | no | R |
+| `Rcpp` | `1.1.2` | `GPL (>= 2)` | yes | R, methods, utils |
+| `RcppEigen` | `0.3.4.0.2` | `GPL (>= 2) | file LICENSE` | yes | R, Rcpp, stats, utils |
+| `S7` | `0.2.2` | `MIT + file LICENSE` | yes | R, utils |
+| `askpass` | `1.2.1` | `MIT + file LICENSE` | yes | sys |
+| `backports` | `1.5.1` | `GPL-2 | GPL-3` | yes | R |
+| `base64enc` | `0.1-6` | `GPL-2 | GPL-3` | yes | R |
+| `bit` | `4.6.0` | `GPL-2 | GPL-3` | yes | R |
+| `bit64` | `4.8.2` | `GPL-2 | GPL-3` | yes | R, bit, graphics, methods, stats, utils |
+| `blob` | `1.3.0` | `MIT + file LICENSE` | no | methods, rlang, vctrs |
+| `broom` | `1.0.13` | `MIT + file LICENSE` | no | R, backports, cli, dplyr, generics, glue, lifecycle, purrr, rlang, stringr, tibble, tidyr |
+| `bslib` | `0.11.0` | `MIT + file LICENSE` | no | R, base64enc, cachem, fastmap, grDevices, htmltools, jquerylib, jsonlite, lifecycle, memoise, mime, rlang, sass |
+| `cachem` | `1.1.0` | `MIT + file LICENSE` | yes | fastmap, rlang |
+| `callr` | `3.8.0` | `MIT + file LICENSE` | no | R, R6, otel, processx, utils |
+| `cellranger` | `1.1.0` | `MIT + file LICENSE` | no | R, rematch, tibble |
+| `cli` | `3.6.6` | `MIT + file LICENSE` | yes | R, utils |
+| `clipr` | `0.8.1` | `GPL-3` | no | utils |
+| `conflicted` | `1.2.0` | `MIT + file LICENSE` | no | R, cli, memoise, rlang |
+| `cpp11` | `0.5.5` | `MIT + file LICENSE` | no | R |
+| `crayon` | `1.5.3` | `MIT + file LICENSE` | no | grDevices, methods, utils |
+| `curl` | `7.1.0` | `MIT + file LICENSE` | yes | R |
+| `data.table` | `1.18.4` | `MPL-2.0 | file LICENSE` | yes | R, methods |
+| `dbplyr` | `2.6.0` | `MIT + file LICENSE` | no | DBI, R, R6, blob, cli, dplyr, glue, lifecycle, magrittr, methods, pillar, purrr, rlang, tibble, tidyr, tidyselect, utils, vctrs, withr |
+| `digest` | `0.6.39` | `GPL (>= 2)` | yes | R, utils |
+| `dplyr` | `1.2.1` | `MIT + file LICENSE` | yes | R, R6, cli, generics, glue, lifecycle, magrittr, methods, pillar, rlang, tibble, tidyselect, utils, vctrs |
+| `dtplyr` | `1.3.3` | `MIT + file LICENSE` | no | R, cli, data.table, dplyr, glue, lifecycle, rlang, tibble, tidyselect, vctrs |
+| `evaluate` | `1.0.5` | `MIT + file LICENSE` | no | R |
+| `farver` | `2.1.2` | `MIT + file LICENSE` | yes | — |
+| `fastmap` | `1.2.0` | `MIT + file LICENSE` | yes | — |
+| `fontawesome` | `0.5.3` | `MIT + file LICENSE` | no | R, htmltools, rlang |
+| `forcats` | `1.0.1` | `MIT + file LICENSE` | no | R, cli, glue, lifecycle, magrittr, rlang, tibble |
+| `foreach` | `1.5.2` | `Apache License (== 2.0)` | no | R, codetools, iterators, utils |
+| `fs` | `2.1.0` | `MIT + file LICENSE` | yes | R, methods |
+| `furrr` | `0.4.0` | `MIT + file LICENSE` | no | R, future, globals, purrr, rlang, vctrs |
+| `future` | `1.75.0` | `Apache License (>= 2)` | no | R, digest, globals, listenv, parallel, parallelly, tools, utils |
+| `gargle` | `1.6.1` | `MIT + file LICENSE` | no | R, cli, fs, glue, httr, jsonlite, lifecycle, openssl, rappdirs, rlang, stats, utils, withr |
+| `generics` | `0.1.4` | `MIT + file LICENSE` | no | R, methods |
+| `ggplot2` | `4.0.3` | `MIT + file LICENSE` | no | R, S7, cli, grDevices, grid, gtable, isoband, lifecycle, rlang, scales, stats, vctrs, withr |
+| `glmnet` | `5.0` | `GPL-2` | yes | Matrix, R, Rcpp, RcppEigen, foreach, methods, shape, survival, utils |
+| `globals` | `0.19.1` | `LGPL (>= 2.1)` | no | R, codetools |
+| `glue` | `1.8.1` | `MIT + file LICENSE` | yes | R, methods |
+| `googledrive` | `2.1.2` | `MIT + file LICENSE` | no | R, cli, gargle, glue, httr, jsonlite, lifecycle, magrittr, pillar, purrr, rlang, tibble, utils, uuid, vctrs, withr |
+| `googlesheets4` | `1.1.2` | `MIT + file LICENSE` | no | R, cellranger, cli, curl, gargle, glue, googledrive, httr, ids, lifecycle, magrittr, methods, purrr, rematch2, rlang, tibble, utils, vctrs, withr |
+| `gtable` | `0.3.6` | `MIT + file LICENSE` | no | R, cli, glue, grid, lifecycle, rlang, stats |
+| `hardhat` | `1.4.3` | `MIT + file LICENSE` | no | R, cli, glue, rlang, sparsevctrs, tibble, vctrs |
+| `haven` | `2.5.5` | `MIT + file LICENSE` | yes | R, cli, cpp11, forcats, hms, lifecycle, methods, readr, rlang, tibble, tidyselect, vctrs |
+| `highr` | `0.12` | `GPL` | no | R, xfun |
+| `hms` | `1.1.4` | `MIT + file LICENSE` | no | cli, lifecycle, methods, pkgconfig, rlang, vctrs |
+| `htmltools` | `0.5.9` | `GPL (>= 2)` | yes | R, base64enc, digest, fastmap, grDevices, rlang, utils |
+| `httr` | `1.4.8` | `MIT + file LICENSE` | no | R, R6, curl, jsonlite, mime, openssl |
+| `ids` | `1.0.1` | `MIT + file LICENSE` | no | openssl, uuid |
+| `isoband` | `0.3.0` | `MIT + file LICENSE` | yes | cli, cpp11, grid, rlang, utils |
+| `iterators` | `1.0.14` | `Apache License (== 2.0)` | no | R, utils |
+| `jquerylib` | `0.1.4` | `MIT + file LICENSE` | no | htmltools |
+| `jsonlite` | `2.0.0` | `MIT + file LICENSE` | yes | methods |
+| `knitr` | `1.51` | `GPL` | no | R, evaluate, highr, methods, tools, xfun, yaml |
+| `labeling` | `0.4.3` | `MIT + file LICENSE | Unlimited` | no | graphics, stats |
+| `lifecycle` | `1.0.5` | `MIT + file LICENSE` | no | R, cli, rlang |
+| `listenv` | `1.0.0` | `Apache License (>= 2)` | no | R |
+| `lubridate` | `1.9.5` | `MIT + file LICENSE` | yes | R, generics, methods, timechange |
+| `magrittr` | `2.0.5` | `MIT + file LICENSE` | yes | R |
+| `memoise` | `2.0.1` | `MIT + file LICENSE` | no | cachem, rlang |
+| `mime` | `0.13` | `GPL` | yes | tools |
+| `modelr` | `0.1.11` | `GPL-3` | no | R, broom, magrittr, purrr, rlang, tibble, tidyr, tidyselect, vctrs |
+| `openssl` | `2.4.2` | `MIT + file LICENSE` | yes | askpass |
+| `otel` | `0.2.0` | `MIT + file LICENSE` | no | R |
+| `pROC` | `1.19.0.1` | `GPL (>= 3)` | yes | R, Rcpp, methods |
+| `parallelly` | `1.48.0` | `LGPL (>= 2.1)` | yes | parallel, tools, utils |
+| `patchwork` | `1.3.2` | `MIT + file LICENSE` | no | cli, farver, ggplot2, grDevices, graphics, grid, gtable, rlang, stats, utils |
+| `pillar` | `1.11.1` | `MIT + file LICENSE` | no | cli, glue, lifecycle, rlang, utf8, utils, vctrs |
+| `pkgconfig` | `2.0.3` | `MIT + file LICENSE` | no | utils |
+| `prettyunits` | `1.2.0` | `MIT + file LICENSE` | no | R |
+| `processx` | `3.9.0` | `MIT + file LICENSE` | yes | R, R6, ps, utils |
+| `progress` | `1.2.3` | `MIT + file LICENSE` | no | R, R6, crayon, hms, prettyunits |
+| `ps` | `1.9.3` | `MIT + file LICENSE` | yes | R, utils |
+| `purrr` | `1.2.2` | `MIT + file LICENSE` | yes | R, cli, lifecycle, magrittr, rlang, vctrs |
+| `ragg` | `1.5.2` | `MIT + file LICENSE` | yes | systemfonts, textshaping |
+| `rappdirs` | `0.3.4` | `MIT + file LICENSE` | yes | R |
+| `readr` | `2.2.0` | `MIT + file LICENSE` | yes | R, R6, cli, clipr, cpp11, crayon, glue, hms, lifecycle, methods, rlang, tibble, tzdb, utils, vroom, withr |
+| `readxl` | `1.5.0` | `MIT + file LICENSE` | yes | R, cellranger, cpp11, progress, tibble, utils |
+| `rematch` | `2.0.0` | `MIT + file LICENSE` | no | — |
+| `rematch2` | `2.1.2` | `MIT + file LICENSE` | no | tibble |
+| `reprex` | `2.1.1` | `MIT + file LICENSE` | no | R, callr, cli, clipr, fs, glue, knitr, lifecycle, rlang, rmarkdown, rstudioapi, utils, withr |
+| `rlang` | `1.3.0` | `MIT + file LICENSE` | yes | R, utils |
+| `rmarkdown` | `2.31` | `GPL-3` | no | R, bslib, evaluate, fontawesome, htmltools, jquerylib, jsonlite, knitr, methods, tinytex, tools, utils, xfun, yaml |
+| `rsample` | `1.3.2` | `MIT + file LICENSE` | no | R, cli, dplyr, furrr, generics, glue, lifecycle, methods, pillar, purrr, rlang, slider, tibble, tidyr, tidyselect, vctrs |
+| `rstudioapi` | `0.19.0` | `MIT + file LICENSE` | no | — |
+| `rvest` | `1.0.5` | `MIT + file LICENSE` | no | R, cli, glue, httr, lifecycle, magrittr, rlang, selectr, tibble, xml2 |
+| `sass` | `0.4.10` | `MIT + file LICENSE` | yes | R6, fs, htmltools, rappdirs, rlang |
+| `scales` | `1.4.0` | `MIT + file LICENSE` | no | R, R6, RColorBrewer, cli, farver, glue, labeling, lifecycle, rlang, viridisLite |
+| `selectr` | `0.6-0` | `BSD_3_clause + file LICENCE` | no | R, R6 |
+| `shape` | `1.4.6.1` | `GPL (>= 3)` | no | R, grDevices, graphics, stats |
+| `slider` | `0.3.3` | `MIT + file LICENSE` | yes | R, cli, rlang, vctrs, warp |
+| `sparsevctrs` | `0.3.6` | `MIT + file LICENSE` | yes | R, cli, rlang, vctrs |
+| `stringi` | `1.8.7` | `file LICENSE` | yes | R, stats, tools, utils |
+| `stringr` | `1.6.0` | `MIT + file LICENSE` | no | R, cli, glue, lifecycle, magrittr, rlang, stringi, vctrs |
+| `sys` | `3.4.3` | `MIT + file LICENSE` | yes | — |
+| `systemfonts` | `1.3.2` | `MIT + file LICENSE` | yes | R, base64enc, cpp11, grid, jsonlite, lifecycle, tools, utils |
+| `textshaping` | `1.0.5` | `MIT + file LICENSE` | yes | R, cpp11, lifecycle, stats, stringi, systemfonts, utils |
+| `tibble` | `3.3.1` | `MIT + file LICENSE` | yes | R, cli, lifecycle, magrittr, methods, pillar, pkgconfig, rlang, utils, vctrs |
+| `tidyr` | `1.3.2` | `MIT + file LICENSE` | yes | R, cli, cpp11, dplyr, glue, lifecycle, magrittr, purrr, rlang, stringr, tibble, tidyselect, utils, vctrs |
+| `tidyselect` | `1.2.1` | `MIT + file LICENSE` | yes | R, cli, glue, lifecycle, rlang, vctrs, withr |
+| `tidyverse` | `2.0.0` | `MIT + file LICENSE` | no | R, broom, cli, conflicted, dbplyr, dplyr, dtplyr, forcats, ggplot2, googledrive, googlesheets4, haven, hms, httr, jsonlite, lubridate, magrittr, modelr, pillar, purrr, ragg, readr, readxl, reprex, rlang, rstudioapi, rvest, stringr, tibble, tidyr, xml2 |
+| `timechange` | `0.4.0` | `GPL (>= 3)` | yes | R, cpp11 |
+| `tinytex` | `0.60` | `MIT + file LICENSE` | no | xfun |
+| `tzdb` | `0.5.0` | `MIT + file LICENSE` | yes | R, cpp11 |
+| `utf8` | `1.2.6` | `Apache License (== 2.0) | file LICENSE` | yes | R |
+| `uuid` | `1.2-2` | `MIT + file LICENSE` | yes | R |
+| `vctrs` | `0.7.3` | `MIT + file LICENSE` | yes | R, cli, glue, lifecycle, rlang |
+| `viridisLite` | `0.4.3` | `MIT + file LICENSE` | no | R |
+| `vroom` | `1.7.1` | `MIT + file LICENSE` | yes | R, bit64, cli, cpp11, crayon, glue, hms, lifecycle, methods, progress, rlang, stats, tibble, tidyselect, tzdb, vctrs, withr |
+| `warp` | `0.2.3` | `MIT + file LICENSE` | yes | R |
+| `withr` | `3.0.3` | `MIT + file LICENSE` | no | R, grDevices, graphics |
+| `xfun` | `0.60` | `MIT + file LICENSE` | yes | R, grDevices, stats, tools |
+| `xml2` | `1.6.0` | `MIT + file LICENSE` | yes | R, cli, methods, rlang |
+| `yaml` | `2.3.12` | `BSD_3_clause + file LICENSE` | yes | — |
+| `yardstick` | `1.4.0` | `MIT + file LICENSE` | yes | R, cli, dplyr, generics, hardhat, lifecycle, rlang, tibble, tidyselect, utils, vctrs, withr |
+
+*(Base/recommended R packages bundled with R 4.5.0 such as `base`, `stats`, `utils`, `Matrix`, `MASS`, and `survival` are excluded from the CRAN closure count. `stringi` declares non-SPDX shorthand `file LICENSE` — inspect its `LICENSE` file during build before final redistribution clearance.)*
 
 ---
 
-## 3. Workstream 2 — Docker Image Provenance (`rocker/r-ver:4.5.0`)
+## 4. ARM64 Binary Availability Investigation (Honest Finding)
 
-Queried live on `2026-12-31` via public Docker Hub tag API and `registry-1.docker.io` v2 manifest endpoint (anonymous pull token; **manifest JSON only, zero image layers pulled**):
+Checked directly against PPM endpoints on `2026-12-31` (using R `4.5.0` `aarch64-unknown-linux-gnu` `User-Agent`, **zero `.tar.gz`/binary downloads**):
 
-- **Source 1:** `https://hub.docker.com/v2/repositories/rocker/r-ver/tags/4.5.0` (`HTTP 200`, `last_updated`: `2025-06-13T10:18:41.339628Z`)
-- **Source 2:** `https://registry-1.docker.io/v2/rocker/r-ver/manifests/4.5.0` (`mediaType`: `application/vnd.oci.image.index.v1+json`)
-- **Multi-platform OCI Index Digest (matches both Hub API & Registry v2):**
+| Endpoint Tested (`2026-01-29`) | HTTP | Bytes | SHA-256 Prefix | `Built:` Field? | Interpretation |
+| --- | --- | --- | --- | --- | --- |
+| `/cran/__linux__/noble/2026-01-29/src/contrib/PACKAGES` | `200` | `4,731,943` | `04bcced21bd06028` | **`False`** | **Source fallback index** (identical SHA to `/cran/2026-01-29/src/contrib/PACKAGES`) |
+| `/cran/2026-01-29/bin/linux/noble-aarch64/4.5/src/contrib/PACKAGES` | `200` | `4,731,943` | `04bcced21bd06028` | **`False`** | **Source fallback index** (identical SHA to `/cran/2026-01-29/src/contrib/PACKAGES`) |
+| `/cran/__linux__/manylinux_2_28/2026-01-29/src/contrib/PACKAGES` | `200` | `4,731,943` | `04bcced21bd06028` | **`False`** | **Source fallback index** |
+| `/cran/__linux__/noble-aarch64/2026-01-29/src/contrib/PACKAGES` | `404` | — | — | — | Not found |
+
+**Conclusion:** Precompiled `linux/arm64` binaries are **NOT established** from PPM `PACKAGES` metadata (every `HTTP 200` returned the exact same source `PACKAGES` bytes). Therefore, build planning **conservatively assumes source compilation** of all **`58`** compiled packages on `linux/arm64`.
+
+---
+
+## 5. Docker Image Provenance & OS / `apt` Reproducibility
+
+### 5.1 `rocker/r-ver:4.5.0` Immutable Digests (Verified `2026-12-31`, Zero Layers Pulled)
+- **Multi-platform OCI index digest** (`application/vnd.oci.image.index.v1+json`, last pushed `2025-06-13T10:18:41.339628Z`):
   `sha256:f97b4944221bdc309583dfbc37dc0bf2654cfbd1f330cded047aeec4ae5df7e3`
-- **Platform-Specific `linux/arm64` Child-Manifest Digest (use for pinning on Apple Silicon):**
-  **`sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9`** (`339,134,734` bytes compressed image size on Hub; manifest JSON `1,626` bytes; pushed `2025-06-13T10:18:39.973173716Z`)
-- **Comparison `linux/amd64` Child-Manifest Digest:**
-  `sha256:5e8963d73b87865e0ad779df4202555fb1b436ee95dc7d7442450308b8ea77f3` (`360,830,181` bytes compressed; pushed `2025-06-13T10:18:39.390305283Z`)
-- **Pinned Dockerfile reference (NOT applied to approval packet yet):**
-  `FROM --platform=linux/arm64 rocker/r-ver@sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9`
+- **`linux/arm64` child-manifest digest** (`application/vnd.oci.image.manifest.v1+json`, `339,134,734` B compressed):
+  **`sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9`** *(NOT yet approved or bound)*
+- **`linux/amd64` child-manifest digest:**
+  `sha256:5e8963d73b87865e0ad779df4202555fb1b436ee95dc7d7442450308b8ea77f3` (`360,830,181` B compressed)
 
-### 3.1 Proposed OS Package Review (`docker/case_a/Dockerfile`, Ubuntu 24.04 `noble`)
+### 5.2 Corrected OS Dependency Notes (Ubuntu 24.04 `noble`)
+- **`libtiff5-dev` correction:** Ubuntu 24.04 `noble` **does** provide `libtiff5-dev` as a **transitional package** depending on `libtiff-dev` (it was incorrect to imply it might be unavailable). Prefer **`libtiff-dev`** directly in future Dockerfiles to avoid transitional indirection.
+- **Recommended build-time OS headers for ARM64 source compilation (unverified until build):**
+  - Compilers/build: `build-essential`, `gfortran`, `pkg-config`
+  - System libraries: `libcurl4-openssl-dev`, `libssl-dev`, `libxml2-dev`, `libicu-dev` (for `stringi`), `libfontconfig1-dev`, `libfreetype6-dev`, `libharfbuzz-dev`, `libfribidi-dev`, `libpng-dev`, `libtiff-dev`, `libjpeg-dev`
 
-Review of the currently proposed OS dependencies in `docker/case_a/Dockerfile` (not built or installed in this milestone):
-- Keep: `libcurl4-openssl-dev`, `libssl-dev`, `libxml2-dev`, `libfontconfig1-dev`, `libfreetype6-dev`, `libharfbuzz-dev`, `libfribidi-dev`, `libpng-dev`, `libjpeg-dev`.
-- **Update recommended before build (not yet verified inside container):**
-  - Replace `libtiff5-dev` with `libtiff-dev` (canonical Ubuntu 24.04 `noble` package name).
-  - Add `libicu-dev` (for `stringi` source compilation on ARM64).
-  - Add `build-essential`, `gfortran`, and `pkg-config` (required if `glmnet`/`RcppEigen`/C/C++ packages compile from source on `linux/arm64`).
-- *Unverified until build:* exact `apt` resolution inside `rocker/r-ver@sha256:ae8a036c...` has NOT been run (no image pulled or built).
+### 5.3 Making `apt` Dependencies Reproducible
+Pinning `rocker/r-ver@sha256:ae8a036c...` **does NOT pin `apt` packages** installed during `docker build`.
+- **Verified metadata endpoint:** `https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble/Release` returned **`HTTP 200`** (`Content-Length: 254968`, `Last-Modified: Thu, 25 Apr 2024 15:10:23 GMT`).
+- Future builds should point `/etc/apt/sources.list` (or use Ubuntu 24.04 `apt --snapshot 20260129T000000Z`) at a pinned `snapshot.ubuntu.com` timestamp AND record exact installed versions via `dpkg-query -W` inside the build provenance artifact.
 
 ---
 
-## 4. Workstream 3 — Minimal Proposed Derived R Execution Wrapper Diff
+## 6. Minimal Proposed Derived R Execution Wrapper Diff (Unchanged Original)
 
-Static audit of all `575` lines of pinned `R Script.R` (`SHA-256: 2eabc8510fad73825caef2ea124e51b7ebc671ac7b8405407ac352f2189679f9`):
-- **Relative helper imports / `source()` calls:** **`0`** (self-contained single file).
-- **`setwd()` calls:** **`0`**.
-- **Only changes required for isolated execution:**
-  1. Disable `install.packages(to_install)` (`L31–L32`), failing loudly instead of hitting the network.
-  2. Redirect `DATA_PATH` (`L68`) to `/input/data/data.csv` (read-only snapshot mount) and `OUT_RESULTS` (`L70`) to `/artifacts/results` (writable mount).
-  3. **Optional additive export (does NOT alter any calculation):** write raw test labels & probability predictions (`y_test`, `p_glm`, `p_ridge`, `p_lasso`, `p_enet`) to `OUT_TAB/test_predictions_raw.csv` so `scientist_bot.verification.evaluator.evaluate_brier_predictions()` can recompute Elastic-Net Brier independently in Python.
+Pinned `R Script.R` (`SHA-256: 2eabc8510fad73825caef2ea124e51b7ebc671ac7b8405407ac352f2189679f9`, `575` lines) has `0` `source()` calls, `0` relative helper imports, and `0` `setwd()` calls. Only the minimal wrapper changes below are proposed (original script stays untouched; Youden `y_test` leakage, missing shared `foldid`, `>=` stability threshold, and `set.seed(42)` are preserved verbatim):
 
 ```diff
 --- a/R Script.R
@@ -256,13 +414,7 @@ Static audit of all `575` lines of pinned `R Script.R` (`SHA-256: 2eabc8510fad73
 +  stop("Missing pre-installed R packages (auto-install disabled): ",
 +       paste(missing_pkgs, collapse = ", "))
 +}
- 
- library(tidyverse)
- library(glmnet)
 @@ -64,10 +67,10 @@ THEME_BASE <- theme_minimal(base_size = 12) +
- # ---------------------------
- # 1) Paths & folders
- # ---------------------------
 -ROOT <- "C:/Users/kokye/OneDrive/Desktop/Research1"
 -DATA_PATH <- file.path(ROOT, "data.csv")
 +ROOT <- "/artifacts"
@@ -270,13 +422,10 @@ Static audit of all `575` lines of pinned `R Script.R` (`SHA-256: 2eabc8510fad73
  
 -OUT_RESULTS <- file.path(ROOT, "results")
 +OUT_RESULTS <- "/artifacts/results"
- OUT_FIG <- file.path(OUT_RESULTS, "figures")
- OUT_TAB <- file.path(OUT_RESULTS, "tables")
- OUT_RDS <- file.path(OUT_RESULTS, "rds")
 @@ -565,6 +568,14 @@ print(p_roc_all)
  ggsave(file.path(OUT_FIG, "roc_all_models.png"), p_roc_all, width = 7.5, height = 5.5, dpi = 300)
  
-+# Additive diagnostic export for independent Python Brier evaluation (no formula changes):
++# Optional additive diagnostic export (does NOT alter any calculation):
 +raw_preds <- tibble(
 +  id = seq_along(y_test),
 +  y_true = y_test,
@@ -286,42 +435,26 @@ Static audit of all `575` lines of pinned `R Script.R` (`SHA-256: 2eabc8510fad73
 +  p_enet = if (!is.null(p_enet)) as.numeric(p_enet) else NA_real_
 +)
 +write_csv(raw_preds, file.path(OUT_TAB, "test_predictions_raw.csv"))
-+
- # ---------------------------
- # 11) Save a clean session summary
- # ---------------------------
 ```
 
-### Preserved Methodological Findings (NOT Silently Corrected)
-- **Test-set Youden threshold leakage (`L176`, `L228–L230`, `L238–L249`):** preserved verbatim in the original-paper reproduction copy. Does NOT bias probability-based Brier score.
-- **Unstratified & unshared `cv.glmnet` folds (`L189–L195`, `L335`):** preserved verbatim (no `foldid` added).
-- **Inclusive stability threshold `>=` vs paper prose "exceeds" (`L445–L447`):** preserved verbatim.
-- **Undocumented `set.seed(42)` (`L19`, `L112`, `L328`):** preserved verbatim.
-- Original pinned `R Script.R` remains **unmodified**. Any derived wrapper file must be saved separately, hashed, reviewed, and bound into `ExecutionManifest` + `ScientificApprovalPacket`.
-
 ---
 
-## 5. Build-Time vs. Offline Execution Separation
+## 7. Build-Time vs. Offline Execution Separation
 
-| Phase | Network? | Allowed Actions | Artifacts Produced |
+| Phase | Network? | Inputs / Action | Outputs |
 | --- | --- | --- | --- |
-| **Build-time** *(separate future approval)* | Yes (CRAN/PPM & apt only) | Pull pinned `rocker/r-ver@sha256:ae8a036c...`, install apt libs & fixed snapshot R packages (recommended: `2026-01-29`) | Verified image digest, `sessionInfo.txt`, `installed_packages.json`, verified `renv.lock` (labelled *reproduction environment*) |
-| **Offline Execution** *(requires 3/3 human approvals)* | **`--network none`** | Mount clean snapshot `/workspace:ro`, derived wrapper `:ro`, verified dataset `:ro`, `/artifacts:rw`; run `Rscript --vanilla` | Raw predictions CSV, metrics CSVs, figures, execution `sessionInfo.txt`, redacted logs |
-| **Independent Evaluation** | None | `evaluate_brier_predictions()` in Python recomputes `mean((p_pred - y_true)^2)` from raw snapshot bytes | `independent_evaluation.json` |
+| **Build-time** *(requires separate approval)* | Yes (PPM & `snapshot.ubuntu.com` only) | Pull `rocker/r-ver@sha256:ae8a036c...`, install pinned `apt` libs + `2026-01-29` CRAN snapshot | `dpkg-query.txt`, `sessionInfo.txt`, `installed_packages.json`, reproduction `renv.lock` |
+| **Offline execution** *(requires 3/3 approvals)* | **`--network none`** | Mount clean snapshot `/workspace:ro`, derived wrapper `:ro`, verified dataset `:ro`, `/artifacts:rw` | Predictions CSV, metrics, figures, `sessionInfo.txt`, redacted logs |
+| **Independent evaluation** | None | `evaluate_brier_predictions()` in Python | `independent_evaluation.json` |
 
 ---
 
-## 6. Risks, Unresolved Assumptions & Final Readiness Assessment
+## 8. Final Readiness & Remaining Blockers
 
-1. **Author-original package versions remain permanently `unresolved`** unless the authors publish `sessionInfo.txt` or `renv.lock`.
-2. **`glmnet` `4.1-10` vs `5.0`** is a major version boundary between paper receipt (`2026-01-29`) and publication (`2026-07-28`); using `2026-07-28` risks unnecessary divergence.
-3. **`linux/arm64` compilation time & `apt` resolution** are unverified until an approved build runs.
-4. **Cross-platform RNG / BLAS floating-point differences** (Windows author machine vs Linux ARM64 container) may produce tiny numerical variance in CV lambda selection or stratified splits.
-5. **`stringi 1.8.7`** lists `file LICENSE` in CRAN DCF — verify exact license text during build.
-6. **Dataset file choice:** `R Script.R:L88` expects headered `data.csv` (matching author repo `1425d9af...`, with trailing empty `<empty_col_32>` dropped by `L90–L91`). Mounting `data.csv` (or a derived headered copy of UCI `wdbc.data`) requires a validated `DatasetComparisonReport` bound to canonical UCI `d606af41...`.
-7. **All three human approvals remain `pending`**, `target_frozen: false`, `approved_image_digest: null`.
-
-### Final Readiness Verdict
-
-**PROVENANCE PREFLIGHT COMPLETE — READY FOR HUMAN DECISION (NOT READY TO EXECUTE).**
-The next milestone (Milestone 4E) can proceed **only after** explicit human sign-off selecting the snapshot date (`2026-01-29` recommended vs `2026-07-28`), pinning the `linux/arm64` image digest `sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9`, approving the derived wrapper diff and dataset choice, and completing all three decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md).
+- **Approved status:** `examples/case_a_approval_packet.json` unchanged — all 3 decisions **`pending`**, `target_frozen = false`, `approved_image_digest = null`, `docker/case_a/runtime_manifest.json` `approved = false`.
+- **Remaining blockers before environment build or execution:**
+  1. Explicit human decision confirming primary snapshot date (`2026-01-29` recommended) and optional `2026-07-28` sensitivity run.
+  2. Explicit human visual PDF screenshot confirmation of Equation 12 on PLOS PDF page 9 (text extraction verified; screenshot confirmation still pending).
+  3. Explicit human approval of `rocker/r-ver@sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9` and `snapshot.ubuntu.com` timestamp (`20260129T000000Z`).
+  4. Human review & hash-binding of the derived wrapper diff and exact dataset file (canonical `wdbc.data` vs. derived headered CSV + verified `DatasetComparisonReport`).
+  5. Signing all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) and freezing the target.

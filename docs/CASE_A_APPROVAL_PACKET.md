@@ -41,9 +41,13 @@
   - Source: `https://pmc.ncbi.nlm.nih.gov/articles/PMC13412056/pdf/`
   - Location: Section 4.4.1, **Equation 12**, page 9: `Brier = (1/n) × sum((p_hat_i - y_i)^2)`
   - *Provenance note:* This PMC-hosted copy corroborates the published equation; its bytes have **not** been proven identical to the PLOS PDF (`acab478ab5...`).
-- **PLOS local PDF extraction status (still flagged):**
-  - At `page:9:el:299:bbox:258.8,495.6,288.4,506.9`, local offline PDF extraction returned **only `"Brier ="`** — the mathematical formula glyphs were not extracted from the PLOS PDF itself.
-  - Human visual confirmation of the PLOS PDF equation remains **`pending`**; the target is **NOT** approved or frozen automatically.
+- **Metric & runtime evidence separation (Milestone 4D.5 refresh):**
+  - **Metric definition:** Verified from publisher PDF text extraction (`page:9:el:306`, Table 1 `0.012`, PMC Eq. 12 corroboration, `R Script.R:L148`). **Visual PDF screenshot confirmation remains `pending` / unavailable.**
+  - **Candidate ARM64 image digest:** Resolved from public registry metadata (`rocker/r-ver@sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9`), **NOT yet approved or bound** (`approved_image_digest: null`, `runtime approved = false`).
+  - **Reconstructed package versions:** Available from exact PPM snapshots (`2026-01-29`: `118` packages, `glmnet 4.1-10`; `2026-07-28`: `119` packages, `glmnet 5.0`) — see [CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md](CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md).
+  - **Author-original package versions:** Still **`unresolved` / unknown**.
+  - **Derived wrapper diff & dataset choice:** Neither approved nor finalized yet.
+  - **Binding readiness:** Once approved, the packet binds snapshot identity, package manifest hash, derived wrapper hash, dataset hash, and pinned image digest together. All three decisions remain **`pending`**, `target_frozen = false`.
 - **Secondary observation (NOT primary target):** Elastic-Net stable feature count = `22` (`Table 2`, `page:14:el:507:bbox:36.0,553.1,576.0,674.9`).
 
 ---

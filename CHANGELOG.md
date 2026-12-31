@@ -3,6 +3,24 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.5: Exact Snapshot Resolution & Reproducible Evidence
+
+### Added / Updated
+- Added reusable stdlib metadata-only resolver `scripts/query_ppm_provenance.py`
+  and offline unit tests `tests/test_ppm_provenance.py` (DCF parsing, hard
+  runtime closure excluding `Suggests`, nearest-earlier snapshot resolution,
+  SHA-256 hashing of raw `PACKAGES` bytes).
+- Resolved exact PPM snapshot dates (`2025-12-15`, `2026-01-29`, `2026-07-28`)
+  via `__api__/repos/cran/transaction-dates` (`exact_match=True` for all three)
+  and generated independent complete closures (`118` packages at `2026-01-29`,
+  `119` packages at `2026-07-28`, raw SHA-256s recorded).
+- Proven `linux/arm64` PPM `PACKAGES` URLs return source fallback bytes
+  (`has_Built=False`); corrected `libtiff5-dev` transitional-package note on
+  Ubuntu Noble and verified `snapshot.ubuntu.com` `HTTP 200`.
+- Refreshed `docs/CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md`,
+  `docs/CASE_A_APPROVAL_PACKET.md`, and `docs/CASE_A_R_DEPENDENCY_PROVENANCE.md`
+  while keeping all approval JSON statuses strictly `pending`.
+
 ## [Unreleased] — Milestone 4D.4: Case A Runtime Provenance Preflight
 
 ### Added
