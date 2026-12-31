@@ -3,6 +3,20 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.4: Case A Runtime Provenance Preflight
+
+### Added
+- Added `docs/CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md` (metadata-only; zero
+  installs, zero layer pulls, zero execution, zero approval changes):
+  - Verified `rocker/r-ver:4.5.0` OCI index digest
+    (`sha256:f97b4944...`) and `linux/arm64` child-manifest digest
+    (`sha256:ae8a036c...`) via Docker Hub API & Registry v2.
+  - Queried Posit Package Manager `PACKAGES` metadata at `2025-12-15`,
+    `2026-01-29`, and `2026-07-28`, flagging the major `glmnet 4.1-10 -> 5.0`
+    bump and resolving the complete 119-package closure (`2026-07-28`).
+  - Documented minimal proposed derived R wrapper diff preserving original
+    methodology and keeping all approvals `pending`.
+
 ## [Unreleased] — Milestone 4D.3: Snapshot-Only Workspace Isolation
 
 ### Changed / Hardened
