@@ -747,55 +747,138 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
     )
     clean_rep = tmp_path / "closure_clean.json"
     clean_rep.write_text(json.dumps(clean_cmp, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Real sessionInfo.txt evidence fixture (synthetic text, never executed R).
+    session_info_file = tmp_path / "sessionInfo.txt"
+    session_info_file.write_text(
+        "R version 4.5.0 (2025-04-11)\nPlatform: aarch64-unknown-linux-gnu\n",
+        encoding="utf-8",
+    )
     clean_rec = valid_rec.model_copy(
         update={
+            "session_info_sha256": sha256_file(session_info_file),
             "installed_packages_sha256": sha256_file(clean_csv),
             "installed_closure_report_sha256": sha256_file(clean_rep),
             "package_comparison_summary": clean_cmp["counts"],
         }
     )
-    assert (
-        verify_runtime_build_evidence(
-            clean_rec,
-            repo_root=_REPO_ROOT,
-            manifest=ready_bm,
-            auth_record=ready_ba,
-            ppm_manifest_path=ppm_path,
-            installed_packages_file=clean_csv,
-            closure_report_file=clean_rep,
-        )
-        == []
-    )
 
-    with pytest.raises(TypeError):
-        verify_runtime_build_evidence(
-            clean_rec,
-            repo_root=_REPO_ROOT,
-            manifest=ready_bm,
-            auth_record=ready_ba,
-            installed_packages_file=clean_csv,
-            closure_report_file=clean_rep,
-            expected_closure_count=1,  # type: ignore[call-arg]
-        )
-
-    # Substituted self-consistent PPM manifest at an alternate path MUST FAIL.
-    alt_ppm = _REPO_ROOT / "docs" / "evidence" / "alt_ppm.json"
-    alt_errs = verify_runtime_build_evidence(
+    # CRITICAL: in-memory ready/approved objects MUST FAIL against real repo persisted files
+    # while those files remain 'proposal_unbuilt' and 'pending'.
+    in_mem_post_errs = verify_runtime_build_evidence(
         clean_rec,
         repo_root=_REPO_ROOT,
         manifest=ready_bm,
         auth_record=ready_ba,
-        ppm_manifest_path=alt_ppm,
+        ppm_manifest_path=ppm_path,
         installed_packages_file=clean_csv,
         closure_report_file=clean_rep,
+        session_info_file=session_info_file,
     )
-    assert any("does not match approved manifest.ppm_binary_manifest_path" in e for e in alt_errs)
+    assert any("in-memory override rejected" in e for e in in_mem_post_errs)
+    assert any("ready_for_build_approval" in e for e in in_mem_post_errs)
+    assert any("must be 'approved'" in e for e in in_mem_post_errs)
 
-    # Substituted self-consistent PPM manifest replacing the approved path in a temp repo:
-    # 1) Different canonical hash (valid self-consistent JSON, different packages) -> FAIL.
+    # Build isolated temp repo with persisted ready/approved files: clean check PASSES.
     iso_repo, iso_bm, iso_ba = _materialize_temp_build_repo(tmp_path / "iso")
     iso_ppm = iso_repo / iso_bm.ppm_binary_manifest_path  # type: ignore[operator]
     orig_ppm_bytes = iso_ppm.read_bytes()
+    assert (
+        verify_runtime_build_evidence(
+            clean_rec,
+            repo_root=iso_repo,
+            manifest=iso_bm,
+            auth_record=iso_ba,
+            ppm_manifest_path=iso_ppm,
+            installed_packages_file=clean_csv,
+            closure_report_file=clean_rep,
+            session_info_file=session_info_file,
+        )
+        == []
+    )
+    # Also passes when caller omits in-memory manifest/auth_record (loads persisted files).
+    assert (
+        verify_runtime_build_evidence(
+            clean_rec,
+            repo_root=iso_repo,
+            installed_packages_file=clean_csv,
+            closure_report_file=clean_rep,
+            session_info_file=session_info_file,
+        )
+        == []
+    )
+
+    # sessionInfo.txt negative checks: missing, empty, altered, symlink -> ALL FAIL.
+    missing_si_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+        session_info_file=tmp_path / "nonexistent_sessionInfo.txt",
+    )
+    assert any("session_info_file verification failed" in e for e in missing_si_errs)
+
+    empty_si = tmp_path / "empty_sessionInfo.txt"
+    empty_si.write_text("   \n", encoding="utf-8")
+    empty_si_rec = clean_rec.model_copy(update={"session_info_sha256": sha256_file(empty_si)})
+    empty_si_errs = verify_runtime_build_evidence(
+        empty_si_rec,
+        repo_root=iso_repo,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+        session_info_file=empty_si,
+    )
+    assert any("session_info_file is empty" in e for e in empty_si_errs)
+
+    altered_si = tmp_path / "altered_sessionInfo.txt"
+    altered_si.write_text("R version 4.4.0 (tampered)\n", encoding="utf-8")
+    altered_si_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+        session_info_file=altered_si,
+    )
+    assert any("session_info_sha256 mismatch" in e for e in altered_si_errs)
+
+    sym_si = tmp_path / "symlink_sessionInfo.txt"
+    sym_si.symlink_to(session_info_file)
+    sym_si_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+        session_info_file=sym_si,
+    )
+    assert any("symlink" in e.lower() for e in sym_si_errs)
+
+    with pytest.raises(TypeError):
+        verify_runtime_build_evidence(
+            clean_rec,
+            repo_root=iso_repo,
+            manifest=iso_bm,
+            auth_record=iso_ba,
+            installed_packages_file=clean_csv,
+            closure_report_file=clean_rep,
+            session_info_file=session_info_file,
+            expected_closure_count=1,  # type: ignore[call-arg]
+        )
+
+    # Substituted self-consistent PPM manifest at an alternate path MUST FAIL.
+    alt_ppm = iso_repo / "docs" / "evidence" / "alt_ppm.json"
+    alt_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        manifest=iso_bm,
+        auth_record=iso_ba,
+        ppm_manifest_path=alt_ppm,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+        session_info_file=session_info_file,
+    )
+    assert any("does not match approved manifest.ppm_binary_manifest_path" in e for e in alt_errs)
+
+    # Substituted self-consistent PPM manifest replacing the approved path in iso_repo:
+    # 1) Different canonical hash (valid self-consistent JSON, different packages) -> FAIL.
     fake_cd = {
         "source_canonical_sha256": iso_bm.ppm_source_canonical_sha256,
         "packages": {"fake": {"version": "1.0"}},
@@ -812,6 +895,7 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
         auth_record=iso_ba,
         installed_packages_file=clean_csv,
         closure_report_file=clean_rep,
+        session_info_file=session_info_file,
     )
     assert any("raw file SHA-256 mismatch" in e for e in diff_hash_errs)
     assert any("canonical SHA-256" in e for e in diff_hash_errs)
@@ -825,6 +909,7 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
         auth_record=iso_ba,
         installed_packages_file=clean_csv,
         closure_report_file=clean_rep,
+        session_info_file=session_info_file,
     )
     assert any("raw file SHA-256 mismatch" in e for e in raw_errs)
 
@@ -841,8 +926,13 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
         auth_record=iso_ba,
         installed_packages_file=clean_csv,
         closure_report_file=clean_rep,
+        session_info_file=session_info_file,
     )
     assert any("symlink" in e.lower() for e in parent_sym_errs)
+
+    # Restore docs/evidence directory for roguepkg test.
+    ev_dir.unlink()
+    outside_ev.rename(ev_dir)
 
     # Inventory containing roguepkg MUST fail BOTH comparator and runtime evidence validator
     # even if record.package_comparison_summary tries to forge unexpected=0!
@@ -864,12 +954,13 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
     )
     rogue_errs = verify_runtime_build_evidence(
         forged_rec,
-        repo_root=_REPO_ROOT,
-        manifest=ready_bm,
-        auth_record=ready_ba,
-        ppm_manifest_path=ppm_path,
+        repo_root=iso_repo,
+        manifest=iso_bm,
+        auth_record=iso_ba,
+        ppm_manifest_path=iso_ppm,
         installed_packages_file=rogue_csv,
         closure_report_file=rogue_rep,
+        session_info_file=session_info_file,
     )
     assert any("recomputed package closure comparison failed" in e for e in rogue_errs)
     assert any("does not match recomputed comparison counts" in e for e in rogue_errs)

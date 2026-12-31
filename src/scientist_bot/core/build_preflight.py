@@ -449,16 +449,26 @@ def verify_runtime_build_evidence(
     record: RuntimeBuildRecord,
     *,
     repo_root: Path,
-    manifest: BuildAuthorizationManifest,
-    auth_record: BuildAuthorizationRecord,
     installed_packages_file: Path,
     closure_report_file: Path,
+    session_info_file: Path,
+    manifest: BuildAuthorizationManifest | None = None,
+    auth_record: BuildAuthorizationRecord | None = None,
+    manifest_rel_path: str = DEFAULT_BUILD_MANIFEST_REL_PATH,
+    auth_record_rel_path: str = DEFAULT_BUILD_AUTH_RECORD_REL_PATH,
     ppm_manifest_path: Path | None = None,
     required_direct_packages: tuple[str, ...] = CASE_A_DIRECT_R_PACKAGES,
 ) -> list[str]:
-    """Recompute and bind post-build package-closure evidence directly to the approved manifest.
+    """Recompute and bind post-build evidence to persisted approvals and actual file bytes.
 
     Enforces:
+    - Loads persisted ``build_authorization_manifest.json`` and
+      ``build_authorization_record.json`` strictly from ``repo_root`` (symlink-free, no traversal);
+      rejects in-memory overrides that differ canonically from the persisted artifacts.
+    - Persisted manifest status MUST be ``ready_for_build_approval`` and persisted auth status
+      MUST be ``approved``; ``record`` MUST bind to those exact persisted artifacts.
+    - Verifies actual ``sessionInfo.txt`` bytes (non-symlink, non-empty UTF-8) against
+      ``record.session_info_sha256``.
     - PPM evidence path MUST match ``manifest.ppm_binary_manifest_path`` inside ``repo_root``
       with zero symlink components in any parent or leaf path segment.
     - Raw PPM file SHA-256 MUST match ``manifest.docker_build_context_files``.
@@ -468,15 +478,59 @@ def verify_runtime_build_evidence(
     - ``installed_packages_sha256`` and ``installed_closure_report_sha256`` MUST match actual
       disk bytes, and the closure report MUST canonically equal the recomputed comparison.
     """
-    errors = list(
+    errors: list[str] = []
+
+    # 0. Load persisted approval artifacts strictly from disk; block in-memory overrides.
+    try:
+        persisted_manifest, persisted_auth = load_persisted_build_authorization(
+            repo_root,
+            manifest_rel_path=manifest_rel_path,
+            auth_record_rel_path=auth_record_rel_path,
+        )
+    except (OSError, ValueError, UnicodeDecodeError, ValidationError) as exc:
+        return [f"persisted build authorization artifact verification failed: {exc}"]
+
+    if manifest is not None and hash_build_manifest(manifest) != hash_build_manifest(
+        persisted_manifest
+    ):
+        errors.append(
+            "supplied BuildAuthorizationManifest does not match persisted file "
+            f"{manifest_rel_path!r} (in-memory override rejected)"
+        )
+    if auth_record is not None and auth_record.model_dump() != persisted_auth.model_dump():
+        errors.append(
+            "supplied BuildAuthorizationRecord does not match persisted file "
+            f"{auth_record_rel_path!r} (in-memory override rejected)"
+        )
+
+    manifest_checked = persisted_manifest
+    auth_checked = persisted_auth
+
+    errors.extend(
         record.validate_against_build(
-            manifest=manifest,
-            auth_record=auth_record,
+            manifest=manifest_checked,
+            auth_record=auth_checked,
             required_direct_packages=required_direct_packages,
         )
     )
 
-    if not manifest.ppm_binary_manifest_path:
+    # Verify actual sessionInfo.txt bytes (reject missing, symlink, empty, invalid UTF-8, mismatch).
+    try:
+        si_bytes = _read_regular_bytes(session_info_file, label="session_info_file")
+        if not si_bytes.strip():
+            errors.append("session_info_file is empty")
+        else:
+            si_bytes.decode("utf-8", errors="strict")
+        si_sha = sha256_bytes(si_bytes)
+        if record.session_info_sha256 != si_sha:
+            errors.append(
+                f"session_info_sha256 mismatch: record={record.session_info_sha256!r} "
+                f"!= disk={si_sha!r}"
+            )
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
+        errors.append(f"session_info_file verification failed: {exc}")
+
+    if not manifest_checked.ppm_binary_manifest_path:
         errors.append("manifest.ppm_binary_manifest_path is required for post-build verification")
         return errors
 
@@ -490,10 +544,10 @@ def verify_runtime_build_evidence(
                 f"ppm_manifest_path ({ppm_manifest_path}) escapes trusted repo_root ({repo_root})"
             )
             return errors
-        if rel_posix != manifest.ppm_binary_manifest_path:
+        if rel_posix != manifest_checked.ppm_binary_manifest_path:
             errors.append(
                 f"ppm_manifest_path ({rel_posix!r}) does not match approved "
-                f"manifest.ppm_binary_manifest_path ({manifest.ppm_binary_manifest_path!r})"
+                f"manifest.ppm_binary_manifest_path ({manifest_checked.ppm_binary_manifest_path!r})"
             )
             return errors
 
@@ -501,20 +555,20 @@ def verify_runtime_build_evidence(
     try:
         ppm_raw, ppm_file_sha = _read_repo_file_strict(
             repo_root,
-            manifest.ppm_binary_manifest_path,
+            manifest_checked.ppm_binary_manifest_path,
             label="manifest.ppm_binary_manifest_path",
         )
     except (OSError, ValueError) as exc:
         errors.append(f"approved PPM manifest read failed: {exc}")
         return errors
 
-    expected_raw_ctx_sha = manifest.docker_build_context_files.get(
-        manifest.ppm_binary_manifest_path
+    expected_raw_ctx_sha = manifest_checked.docker_build_context_files.get(
+        manifest_checked.ppm_binary_manifest_path
     )
     if not expected_raw_ctx_sha:
         errors.append(
             "manifest.docker_build_context_files is missing raw SHA-256 for "
-            f"{manifest.ppm_binary_manifest_path!r}"
+            f"{manifest_checked.ppm_binary_manifest_path!r}"
         )
     elif ppm_file_sha != expected_raw_ctx_sha:
         errors.append(
@@ -525,17 +579,18 @@ def verify_runtime_build_evidence(
     ppm_cd, ppm_errs = _verify_canonical_evidence_json(
         ppm_raw,
         label="approved_ppm_binary_manifest",
-        expected_canonical_sha256=manifest.ppm_binary_manifest_sha256,
+        expected_canonical_sha256=manifest_checked.ppm_binary_manifest_sha256,
     )
     errors.extend(ppm_errs)
     if ppm_cd is None:
         return errors
 
     embedded_src = ppm_cd.get("source_canonical_sha256")
-    if embedded_src != manifest.ppm_source_canonical_sha256:
+    if embedded_src != manifest_checked.ppm_source_canonical_sha256:
         errors.append(
             f"approved PPM manifest source_canonical_sha256 ({embedded_src!r}) != "
-            f"manifest.ppm_source_canonical_sha256 ({manifest.ppm_source_canonical_sha256!r})"
+            f"manifest.ppm_source_canonical_sha256 "
+            f"({manifest_checked.ppm_source_canonical_sha256!r})"
         )
 
     raw_pkgs = ppm_cd.get("packages")

@@ -3,6 +3,21 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Final Post-Build Evidence Gate Correction
+
+### Fixed / Hardened
+- Bound `verify_runtime_build_evidence()` directly to persisted
+  `docker/case_a/build_authorization_manifest.json` and
+  `build_authorization_record.json` on disk (blocking in-memory
+  ready/approved overrides when persisted files are `proposal_unbuilt`/`pending`,
+  rejecting symlinks, traversal, and stale hashes).
+- Added mandatory `session_info_file` verification to
+  `verify_runtime_build_evidence()` checking actual non-symlink, non-empty
+  UTF-8 `sessionInfo.txt` bytes against `RuntimeBuildRecord.session_info_sha256`.
+- Added regression tests covering in-memory override rejection and missing,
+  symlinked, and altered `sessionInfo.txt` files; kept all approvals strictly
+  `pending`, manifest `proposal_unbuilt`, runtime unapproved, and target unfrozen.
+
 ## [Unreleased] — Milestone 4D.11: Bind Post-Build Evidence & Stage Build Context
 
 ### Fixed / Hardened
