@@ -3,6 +3,30 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.7: Reproducible ARM64 Platform Evidence Lock
+
+### Added / Locked
+- Added committed metadata-only verifier
+  `scripts/query_case_a_platform_provenance.py` and offline tests
+  `tests/test_case_a_platform_provenance.py` (strict `4.5-noble-arm64` PPM `HEAD`
+  binary-tag validation, redirect recording preserving `HEAD`, non-HTTPS
+  redirect rejection, dpkg version ordering, virtual `Provides` resolution, and
+  `Release` `SHA256` index verification).
+- Committed deterministic canonical manifests (zero volatile metadata, zero
+  archives downloaded):
+  - `docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json`
+    (`canonical_sha256: 7c2749de553f4ad25f0bcdc2ac899757396aed4ad9a180556c19b5755b83902c`,
+    `118/118` `confirmed_binary`).
+  - `docs/evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json`
+    (`canonical_sha256: aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a`,
+    `8/8` `Release` hashes matched, `13` direct + `1` virtual `Provides`).
+- Updated `docs/CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md` (Section 10) with the
+  four separate evidence categories, official two-stanza Deb822 `Snapshot:`
+  configuration, exact `Release` and `Packages.gz` SHA-256s, and
+  `packageVersion("Matrix")` build-time check requirement.
+- Kept all approval JSON decisions strictly `pending`, `target_frozen = false`,
+  runtime `approved = false`, and `approved_image_digest = null`.
+
 ## [Unreleased] — Milestone 4D.6: Compatibility & Binary Availability Verification
 
 ### Added / Updated

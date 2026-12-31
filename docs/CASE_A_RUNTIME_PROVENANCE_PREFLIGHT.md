@@ -522,10 +522,12 @@ All `4` suites × both components returned **`HTTP 200`** on `snapshot.ubuntu.co
 | `libxml2-dev` | `2.9.14+dfsg-1.3ubuntu3` (noble/main), `2.9.14+dfsg-1.3ubuntu3.7` (noble-updates/main), `2.9.14+dfsg-1.3ubuntu3.7` (noble-security/main) | Direct package |
 | `pkg-config` | `1.8.1-2build1` (noble/main) | Direct package |
 
-### 9.4 Proposed Deb822 Snapshot Configuration (NOT Applied)
+### 9.4 Proposed Deb822 Snapshot Configuration (NOT Applied — Superseded by Section 10.3)
+
+*(Note: Section 10.3 replaces the direct `snapshot.ubuntu.com` URI form below with Ubuntu's official two-stanza Deb822 `Snapshot:` field form targeting `http://archive.ubuntu.com/ubuntu` and `http://security.ubuntu.com/ubuntu`.)*
 
 ```text
-# Proposed /etc/apt/sources.list.d/ubuntu-snapshot.sources (Ubuntu 24.04 noble arm64)
+# Initial draft (superseded by Section 10.3 official Snapshot: Deb822 form)
 Types: deb
 URIs: https://snapshot.ubuntu.com/ubuntu/20260129T000000Z
 Suites: noble noble-updates noble-backports noble-security
@@ -540,3 +542,116 @@ Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 - **Binary-supported (`linux/arm64` via PPM `HEAD` headers):** **Yes (`118/118` `confirmed_binary`, `4.5-noble-arm64`)**.
 - **OS-package-resolvable (`20260129T000000Z` Noble ARM64):** **Yes (`14/14` resolvable; use `libfreetype-dev` instead of virtual `libfreetype6-dev`)**.
 - **Ready for a separately approved build (Milestone 4E):** **Technically yes — governance-blocked** until all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) are explicitly approved (`target_frozen = false`, `approved = false`, `approved_image_digest = null`).
+
+---
+
+## 10. Milestone 4D.7 — Reproducible ARM64 Platform Evidence Lock
+
+Committed metadata-only tooling: [scripts/query_case_a_platform_provenance.py](../scripts/query_case_a_platform_provenance.py)  
+Offline unit tests: [tests/test_case_a_platform_provenance.py](../tests/test_case_a_platform_provenance.py)
+
+### 10.1 Four Separate Evidence Categories
+
+| Category | Scope | Committed Evidence Artifact / Hash | Status |
+| --- | --- | --- | --- |
+| **1. Source metadata** | PPM `2026-01-29` `src/contrib/PACKAGES` DCF & hard closure (`Depends`, `Imports`, `LinkingTo`; `Suggests` excluded) | Raw SHA-256 `04bcced21bd060282ee67579548396a23c48cfabac5b71fa1e69c74e257b13ef` · `canonical_sha256` `5ea09b73828edcaacdf15986068f624f66601b1d0eb476dcaf68dfb20fd2a887` (`118` pkgs, `346/346` non-base constraints satisfied) | Verified from metadata |
+| **2. Package binary availability** | Package-level `HTTP HEAD` ONLY (`0` archive bytes downloaded) against `/cran/2026-01-29/bin/linux/noble-aarch64/4.5/src/contrib/` | [case_a_ppm_arm64_binary_2026-01-29.json](evidence/case_a_ppm_arm64_binary_2026-01-29.json) · `canonical_sha256` **`7c2749de553f4ad25f0bcdc2ac899757396aed4ad9a180556c19b5755b83902c`** | Verified (`118/118` `confirmed_binary`, `4.5-noble-arm64`, `0` redirects) |
+| **3. Ubuntu package availability** | `snapshot.ubuntu.com` `20260129T000000Z` `Release` + `Packages.gz` index metadata (`0` `.deb` bytes downloaded, `apt` not executed) | [case_a_ubuntu_arm64_apt_20260129T000000Z.json](evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json) · `canonical_sha256` **`aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a`** | Verified (`8/8` `Release` hashes matched, `13` direct + `1` virtual `Provides`, `0` missing/ambiguous) |
+| **4. Actual environment installation** | Docker image build, `apt` install, R binary install, `packageVersion("Matrix")`, `sessionInfo()`, package loading | None (not built) | **NOT PERFORMED** (governance-blocked) |
+
+### 10.2 PPM ARM64 Binary Verification (`HTTP HEAD` Lock)
+
+- **Endpoint:** `https://packagemanager.posit.co/cran/2026-01-29/bin/linux/noble-aarch64/4.5/src/contrib/`
+- **Committed canonical manifest:** [docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json](evidence/case_a_ppm_arm64_binary_2026-01-29.json) (`66` KB, zero volatile timestamps/headers)
+- **Canonical manifest SHA-256:** `7c2749de553f4ad25f0bcdc2ac899757396aed4ad9a180556c19b5755b83902c`
+- **Summary:** `confirmed_binary: 118` · `confirmed_source: 0` · `unknown: 0` · HTTP status set: `[200]` · `X-Package-Type`: `['binary']` · `X-Package-Binary-Tag`: `['4.5-noble-arm64']` · redirects: `0`
+- **Classification strictness:** Any non-200 status (including `404`), network error, missing `X-Package-Type`, missing/malformed `X-Package-Binary-Tag`, or tag mismatch (wrong R minor, distro, or architecture) is classified strictly as `unknown` — never as source fallback.
+- **Volatile retrieval log (outside Git):** `~/.scientist-bot/preflight/platform-4d7/ppm_full_2026-01-29.json` (`archive_bytes_downloaded: 0`).
+
+### 10.3 Official Ubuntu Deb822 `Snapshot:` Configuration (NOT Applied)
+
+APT's `Acquire::Snapshots::URI::Host` rules map both `archive.ubuntu.com` and `security.ubuntu.com` to `https://snapshot.ubuntu.com/ubuntu/20260129T000000Z`:
+
+```text
+Types: deb
+URIs: http://archive.ubuntu.com/ubuntu
+Suites: noble noble-updates noble-backports
+Components: main universe
+Architectures: arm64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Snapshot: 20260129T000000Z
+
+Types: deb
+URIs: http://security.ubuntu.com/ubuntu
+Suites: noble-security
+Components: main universe
+Architectures: arm64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Snapshot: 20260129T000000Z
+```
+
+### 10.4 Ubuntu ARM64 `Release` & `Packages.gz` Metadata Hashes (`20260129T000000Z`)
+
+- **Committed canonical manifest:** [docs/evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json](evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json) (`36` KB, zero volatile timestamps/headers)
+- **Canonical manifest SHA-256:** `aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a`
+- **Volatile retrieval log & raw indexes (outside Git):** `~/.scientist-bot/preflight/platform-4d7/apt_full_20260129T000000Z.json` and `~/.scientist-bot/preflight/platform-4d7/raw/` (`deb_bytes_downloaded: 0`, `apt_executed: false`).
+- **Note on `Release` `Snapshots` field:** Historical `Release` headers did not declare `Snapshots:` (`None`), while `Origin: Ubuntu` was verified across all four suites.
+
+| Suite | Canonical Source URI | `Release` Date (UTC) | `Release` Bytes | `Release` SHA-256 |
+| --- | --- | --- | ---: | --- |
+| `noble` | `http://archive.ubuntu.com/ubuntu` | `Thu, 25 Apr 2024 15:10:33 UTC` | `254,968` | `26758a13cecfaff9ff274d31ea9a4633674a999bd130c09f6ecd66a4b8071184` |
+| `noble-updates` | `http://archive.ubuntu.com/ubuntu` | `Wed, 28 Jan 2026 21:57:14 UTC` | `125,243` | `194a4347614757330bfee3b539069a9bd7c448384c0652fa08f082dcfe5be1b4` |
+| `noble-backports` | `http://archive.ubuntu.com/ubuntu` | `Wed, 28 Jan 2026 18:24:09 UTC` | `125,291` | `331f37f130ab332c0e5a47318f08b2f18a0158d8a6406f87bb6892ca31e78d0e` |
+| `noble-security` | `http://security.ubuntu.com/ubuntu` | `Wed, 28 Jan 2026 21:55:49 UTC` | `125,245` | `b3f340d1ef817b317b464f795bddef638a6ee1565a65315f3ee0af63b9091652` |
+
+| Suite / Component (`binary-arm64`) | `Packages.gz` Bytes | Stanzas | `Packages.gz` SHA-256 | Matches `Release` `SHA256`? |
+| --- | ---: | ---: | --- | --- |
+| `noble/main` | `1,775,784` | `5,977` | `86d8c27108110e8ebceb4b8548e2995c422cff642666b4ca0307be7358c68b21` | **Yes** |
+| `noble/universe` | `19,026,623` | `63,665` | `b8408fe3d33d80c5f9b958ae19dc20f2a19ff65b0d1522e1e86d44316f552307` | **Yes** |
+| `noble-updates/main` | `2,245,116` | `9,608` | `ddd84bfcd960699012d7138167f94672fffcdcd8ab68085cff2dc3df7f135d4e` | **Yes** |
+| `noble-updates/universe` | `1,913,626` | `7,151` | `62da1e32b13eabb2d5c33bae11d2f90dc0c366d02db566288780eabe87601caf` | **Yes** |
+| `noble-backports/main` | `49,423` | `175` | `6071dccdaac1c1ec7b3b68973c584d5c2c87702d479fe58e56e8d9d85cd7ad2e` | **Yes** |
+| `noble-backports/universe` | `34,653` | `109` | `6ce86ada692cb779c4a92d2797d9e12ad892b40c4b23083d8d26756dab4f5ae3` | **Yes** |
+| `noble-security/main` | `1,889,536` | `8,354` | `c405e2020ac4fda49dd7f3591efbae21b8ba6f79770a6d0bb91d0b2b28a285ac` | **Yes** |
+| `noble-security/universe` | `1,197,802` | `4,405` | `e04dafeec44e84b446b39294c6c4137a17c2abbabfc049df99984b3d6cea5809` | **Yes** |
+
+### 10.5 Resolved OS Packages (All `14 / 14` — Highest Version Selected per `dpkg` Rules)
+
+| Requested Package | Resolution | Selected Package & Version | Suite / Component (`arm64`) | Notes |
+| --- | --- | --- | --- | --- |
+| `build-essential` | `direct` | `build-essential` `12.10ubuntu1` | `noble/main` | 1 candidate |
+| `gfortran` | `direct` | `gfortran` `4:13.2.0-7ubuntu1` | `noble/main` | 1 candidate (epoch `4`) |
+| `libcurl4-openssl-dev` | `direct` | `libcurl4-openssl-dev` `8.5.0-2ubuntu10.6` | `noble-security/main` | 3 candidates (`noble`, `updates`, `security`) |
+| `libfontconfig1-dev` | `direct` | `libfontconfig1-dev` `2.15.0-1.1ubuntu2` | `noble/main` | 1 candidate |
+| `libfreetype6-dev` | `virtual_provides` | `libfreetype-dev` `2.13.2+dfsg-1build3` | `noble/main` | `Provides: libfreetype6-dev (= 2.13.2+dfsg-1build3)` |
+| `libfribidi-dev` | `direct` | `libfribidi-dev` `1.0.13-3build1` | `noble/main` | 1 candidate |
+| `libharfbuzz-dev` | `direct` | `libharfbuzz-dev` `8.3.0-2build2` | `noble/main` | 1 candidate |
+| `libicu-dev` | `direct` | `libicu-dev` `74.2-1ubuntu3.1` | `noble-updates/main` | 2 candidates (`noble`, `updates`) |
+| `libjpeg-dev` | `direct` | `libjpeg-dev` `8c-2ubuntu11` | `noble/main` | 1 candidate |
+| `libpng-dev` | `direct` | `libpng-dev` `1.6.43-5ubuntu0.3` | `noble-security/main` | 3 candidates (`noble`, `updates`, `security`) |
+| `libssl-dev` | `direct` | `libssl-dev` `3.0.13-0ubuntu3.7` | `noble-security/main` | 3 candidates (`noble`, `updates`, `security`) |
+| `libtiff-dev` | `direct` | `libtiff-dev` `4.5.1+git230720-4ubuntu2.4` | `noble-security/main` | 3 candidates (`noble`, `updates`, `security`) |
+| `libxml2-dev` | `direct` | `libxml2-dev` `2.9.14+dfsg-1.3ubuntu3.7` | `noble-security/main` | 3 candidates (`noble`, `updates`, `security`) |
+| `pkg-config` | `direct` | `pkg-config` `1.8.1-2build1` | `noble/main` | 1 candidate |
+
+### 10.6 Unresolved Base/Recommended R Package Check
+
+`glmnet` declares `Depends: Matrix (>= 1.0-6)`. Because bundled base/recommended package versions inside `rocker/r-ver@sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9` cannot be verified from CRAN metadata alone, this constraint remains explicitly **`unresolved_until_image_build`**. Required build-time check inside the approved image:
+
+```r
+packageVersion("Matrix")
+```
+
+### 10.7 Exact Reproduction Command
+
+```bash
+python scripts/query_case_a_platform_provenance.py \
+  --raw-packages-file ~/.scientist-bot/preflight/ppm-4d5/raw/cran_2026-01-29_src_PACKAGES \
+  --ppm-output ~/.scientist-bot/preflight/platform-4d7/ppm_full_2026-01-29.json \
+  --ppm-canonical-output docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json \
+  --apt-output ~/.scientist-bot/preflight/platform-4d7/apt_full_20260129T000000Z.json \
+  --apt-canonical-output docs/evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json \
+  --save-raw-dir ~/.scientist-bot/preflight/platform-4d7/raw
+```
+
+Governance remains unchanged: all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) remain **`pending`**, `target_frozen = false`, runtime `approved = false`, and `approved_image_digest = null`.

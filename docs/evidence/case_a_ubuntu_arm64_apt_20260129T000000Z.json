@@ -1,0 +1,1104 @@
+{
+  "canonical_data": {
+    "architecture": "arm64",
+    "components": [
+      "main",
+      "universe"
+    ],
+    "deb822_sources_text": "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: noble noble-updates noble-backports\nComponents: main universe\nArchitectures: arm64\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\nSnapshot: 20260129T000000Z\n\nTypes: deb\nURIs: http://security.ubuntu.com/ubuntu\nSuites: noble-security\nComponents: main universe\nArchitectures: arm64\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\nSnapshot: 20260129T000000Z\n",
+    "deb822_stanzas": [
+      {
+        "architecture": "arm64",
+        "components": [
+          "main",
+          "universe"
+        ],
+        "name": "archive",
+        "snapshot": "20260129T000000Z",
+        "suites": [
+          "noble",
+          "noble-updates",
+          "noble-backports"
+        ],
+        "translated_snapshot_base": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z",
+        "uri": "http://archive.ubuntu.com/ubuntu"
+      },
+      {
+        "architecture": "arm64",
+        "components": [
+          "main",
+          "universe"
+        ],
+        "name": "security",
+        "snapshot": "20260129T000000Z",
+        "suites": [
+          "noble-security"
+        ],
+        "translated_snapshot_base": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z",
+        "uri": "http://security.ubuntu.com/ubuntu"
+      }
+    ],
+    "evidence_category": "ubuntu_arm64_apt_metadata",
+    "schema_version": 1,
+    "snapshot_id": "20260129T000000Z",
+    "suites": {
+      "noble": {
+        "components": {
+          "main": {
+            "raw_bytes": 1775784,
+            "raw_sha256": "86d8c27108110e8ebceb4b8548e2995c422cff642666b4ca0307be7358c68b21",
+            "release_declared_bytes": 1775784,
+            "release_declared_sha256": "86d8c27108110e8ebceb4b8548e2995c422cff642666b4ca0307be7358c68b21",
+            "release_hash_verified": true,
+            "release_relative_path": "main/binary-arm64/Packages.gz",
+            "stanza_count": 5977,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble/main/binary-arm64/Packages.gz"
+          },
+          "universe": {
+            "raw_bytes": 19026623,
+            "raw_sha256": "b8408fe3d33d80c5f9b958ae19dc20f2a19ff65b0d1522e1e86d44316f552307",
+            "release_declared_bytes": 19026623,
+            "release_declared_sha256": "b8408fe3d33d80c5f9b958ae19dc20f2a19ff65b0d1522e1e86d44316f552307",
+            "release_hash_verified": true,
+            "release_relative_path": "universe/binary-arm64/Packages.gz",
+            "stanza_count": 63665,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble/universe/binary-arm64/Packages.gz"
+          }
+        },
+        "deb822_source_uri": "http://archive.ubuntu.com/ubuntu",
+        "release_bytes": 254968,
+        "release_metadata": {
+          "Architectures": "amd64 arm64 armhf i386 ppc64el riscv64 s390x",
+          "Codename": "noble",
+          "Components": "main restricted universe multiverse",
+          "Date": "Thu, 25 Apr 2024 15:10:33 UTC",
+          "Label": "Ubuntu",
+          "Origin": "Ubuntu",
+          "Suite": "noble",
+          "Version": "24.04"
+        },
+        "release_sha256": "26758a13cecfaff9ff274d31ea9a4633674a999bd130c09f6ecd66a4b8071184",
+        "release_url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble/Release",
+        "snapshot_id": "20260129T000000Z"
+      },
+      "noble-backports": {
+        "components": {
+          "main": {
+            "raw_bytes": 49423,
+            "raw_sha256": "6071dccdaac1c1ec7b3b68973c584d5c2c87702d479fe58e56e8d9d85cd7ad2e",
+            "release_declared_bytes": 49423,
+            "release_declared_sha256": "6071dccdaac1c1ec7b3b68973c584d5c2c87702d479fe58e56e8d9d85cd7ad2e",
+            "release_hash_verified": true,
+            "release_relative_path": "main/binary-arm64/Packages.gz",
+            "stanza_count": 175,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-backports/main/binary-arm64/Packages.gz"
+          },
+          "universe": {
+            "raw_bytes": 34653,
+            "raw_sha256": "6ce86ada692cb779c4a92d2797d9e12ad892b40c4b23083d8d26756dab4f5ae3",
+            "release_declared_bytes": 34653,
+            "release_declared_sha256": "6ce86ada692cb779c4a92d2797d9e12ad892b40c4b23083d8d26756dab4f5ae3",
+            "release_hash_verified": true,
+            "release_relative_path": "universe/binary-arm64/Packages.gz",
+            "stanza_count": 109,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-backports/universe/binary-arm64/Packages.gz"
+          }
+        },
+        "deb822_source_uri": "http://archive.ubuntu.com/ubuntu",
+        "release_bytes": 125291,
+        "release_metadata": {
+          "Architectures": "amd64 arm64 armhf i386 ppc64el riscv64 s390x",
+          "Codename": "noble",
+          "Components": "main restricted universe multiverse",
+          "Date": "Wed, 28 Jan 2026 18:24:09 UTC",
+          "Label": "Ubuntu",
+          "Origin": "Ubuntu",
+          "Suite": "noble-backports",
+          "Version": "24.04"
+        },
+        "release_sha256": "331f37f130ab332c0e5a47318f08b2f18a0158d8a6406f87bb6892ca31e78d0e",
+        "release_url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-backports/Release",
+        "snapshot_id": "20260129T000000Z"
+      },
+      "noble-security": {
+        "components": {
+          "main": {
+            "raw_bytes": 1889536,
+            "raw_sha256": "c405e2020ac4fda49dd7f3591efbae21b8ba6f79770a6d0bb91d0b2b28a285ac",
+            "release_declared_bytes": 1889536,
+            "release_declared_sha256": "c405e2020ac4fda49dd7f3591efbae21b8ba6f79770a6d0bb91d0b2b28a285ac",
+            "release_hash_verified": true,
+            "release_relative_path": "main/binary-arm64/Packages.gz",
+            "stanza_count": 8354,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-security/main/binary-arm64/Packages.gz"
+          },
+          "universe": {
+            "raw_bytes": 1197802,
+            "raw_sha256": "e04dafeec44e84b446b39294c6c4137a17c2abbabfc049df99984b3d6cea5809",
+            "release_declared_bytes": 1197802,
+            "release_declared_sha256": "e04dafeec44e84b446b39294c6c4137a17c2abbabfc049df99984b3d6cea5809",
+            "release_hash_verified": true,
+            "release_relative_path": "universe/binary-arm64/Packages.gz",
+            "stanza_count": 4405,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-security/universe/binary-arm64/Packages.gz"
+          }
+        },
+        "deb822_source_uri": "http://security.ubuntu.com/ubuntu",
+        "release_bytes": 125245,
+        "release_metadata": {
+          "Architectures": "amd64 arm64 armhf i386 ppc64el riscv64 s390x",
+          "Codename": "noble",
+          "Components": "main restricted universe multiverse",
+          "Date": "Wed, 28 Jan 2026 21:55:49 UTC",
+          "Label": "Ubuntu",
+          "Origin": "Ubuntu",
+          "Suite": "noble-security",
+          "Version": "24.04"
+        },
+        "release_sha256": "b3f340d1ef817b317b464f795bddef638a6ee1565a65315f3ee0af63b9091652",
+        "release_url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-security/Release",
+        "snapshot_id": "20260129T000000Z"
+      },
+      "noble-updates": {
+        "components": {
+          "main": {
+            "raw_bytes": 2245116,
+            "raw_sha256": "ddd84bfcd960699012d7138167f94672fffcdcd8ab68085cff2dc3df7f135d4e",
+            "release_declared_bytes": 2245116,
+            "release_declared_sha256": "ddd84bfcd960699012d7138167f94672fffcdcd8ab68085cff2dc3df7f135d4e",
+            "release_hash_verified": true,
+            "release_relative_path": "main/binary-arm64/Packages.gz",
+            "stanza_count": 9608,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-updates/main/binary-arm64/Packages.gz"
+          },
+          "universe": {
+            "raw_bytes": 1913626,
+            "raw_sha256": "62da1e32b13eabb2d5c33bae11d2f90dc0c366d02db566288780eabe87601caf",
+            "release_declared_bytes": 1913626,
+            "release_declared_sha256": "62da1e32b13eabb2d5c33bae11d2f90dc0c366d02db566288780eabe87601caf",
+            "release_hash_verified": true,
+            "release_relative_path": "universe/binary-arm64/Packages.gz",
+            "stanza_count": 7151,
+            "url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-updates/universe/binary-arm64/Packages.gz"
+          }
+        },
+        "deb822_source_uri": "http://archive.ubuntu.com/ubuntu",
+        "release_bytes": 125243,
+        "release_metadata": {
+          "Architectures": "amd64 arm64 armhf i386 ppc64el riscv64 s390x",
+          "Codename": "noble",
+          "Components": "main restricted universe multiverse",
+          "Date": "Wed, 28 Jan 2026 21:57:14 UTC",
+          "Label": "Ubuntu",
+          "Origin": "Ubuntu",
+          "Suite": "noble-updates",
+          "Version": "24.04"
+        },
+        "release_sha256": "194a4347614757330bfee3b539069a9bd7c448384c0652fa08f082dcfe5be1b4",
+        "release_url": "https://snapshot.ubuntu.com/ubuntu/20260129T000000Z/dists/noble-updates/Release",
+        "snapshot_id": "20260129T000000Z"
+      }
+    },
+    "summary": {
+      "all_release_hashes_verified": true,
+      "ambiguous_virtual": 0,
+      "direct": 13,
+      "missing": 0,
+      "requested": 14,
+      "virtual_provides": 1
+    },
+    "target_packages": {
+      "build-essential": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libc6-dev | libc-dev",
+              "gcc (>= 4:12.3)",
+              "g++ (>= 4:12.3)",
+              "make",
+              "dpkg-dev (>= 1.17.11)"
+            ],
+            "match_kind": "direct",
+            "package": "build-essential",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "12.10ubuntu1"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libc6-dev | libc-dev",
+            "gcc (>= 4:12.3)",
+            "g++ (>= 4:12.3)",
+            "make",
+            "dpkg-dev (>= 1.17.11)"
+          ],
+          "match_kind": "direct",
+          "package": "build-essential",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble",
+          "version": "12.10ubuntu1"
+        },
+        "status": "direct"
+      },
+      "gfortran": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "cpp (= 4:13.2.0-7ubuntu1)",
+              "cpp-aarch64-linux-gnu (= 4:13.2.0-7ubuntu1)",
+              "gcc (= 4:13.2.0-7ubuntu1)",
+              "gfortran-13 (>= 13.2.0-11~)",
+              "gfortran-aarch64-linux-gnu (= 4:13.2.0-7ubuntu1)"
+            ],
+            "match_kind": "direct",
+            "package": "gfortran",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [
+              {
+                "package": "fortran-compiler",
+                "raw": "fortran-compiler",
+                "version": null
+              },
+              {
+                "package": "gfortran-mod-15",
+                "raw": "gfortran-mod-15",
+                "version": null
+              }
+            ],
+            "suite": "noble",
+            "version": "4:13.2.0-7ubuntu1"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "cpp (= 4:13.2.0-7ubuntu1)",
+            "cpp-aarch64-linux-gnu (= 4:13.2.0-7ubuntu1)",
+            "gcc (= 4:13.2.0-7ubuntu1)",
+            "gfortran-13 (>= 13.2.0-11~)",
+            "gfortran-aarch64-linux-gnu (= 4:13.2.0-7ubuntu1)"
+          ],
+          "match_kind": "direct",
+          "package": "gfortran",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [
+            {
+              "package": "fortran-compiler",
+              "raw": "fortran-compiler",
+              "version": null
+            },
+            {
+              "package": "gfortran-mod-15",
+              "raw": "gfortran-mod-15",
+              "version": null
+            }
+          ],
+          "suite": "noble",
+          "version": "4:13.2.0-7ubuntu1"
+        },
+        "status": "direct"
+      },
+      "libcurl4-openssl-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libcurl4t64 (= 8.5.0-2ubuntu10)"
+            ],
+            "match_kind": "direct",
+            "package": "libcurl4-openssl-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [
+              {
+                "package": "libcurl-dev",
+                "raw": "libcurl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl-ssl-dev",
+                "raw": "libcurl-ssl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl3-dev",
+                "raw": "libcurl3-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl3-openssl-dev",
+                "raw": "libcurl3-openssl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl4-dev",
+                "raw": "libcurl4-dev",
+                "version": null
+              }
+            ],
+            "suite": "noble",
+            "version": "8.5.0-2ubuntu10"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libcurl4t64 (= 8.5.0-2ubuntu10.6)"
+            ],
+            "match_kind": "direct",
+            "package": "libcurl4-openssl-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [
+              {
+                "package": "libcurl-dev",
+                "raw": "libcurl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl-ssl-dev",
+                "raw": "libcurl-ssl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl3-dev",
+                "raw": "libcurl3-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl3-openssl-dev",
+                "raw": "libcurl3-openssl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl4-dev",
+                "raw": "libcurl4-dev",
+                "version": null
+              }
+            ],
+            "suite": "noble-security",
+            "version": "8.5.0-2ubuntu10.6"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libcurl4t64 (= 8.5.0-2ubuntu10.6)"
+            ],
+            "match_kind": "direct",
+            "package": "libcurl4-openssl-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [
+              {
+                "package": "libcurl-dev",
+                "raw": "libcurl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl-ssl-dev",
+                "raw": "libcurl-ssl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl3-dev",
+                "raw": "libcurl3-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl3-openssl-dev",
+                "raw": "libcurl3-openssl-dev",
+                "version": null
+              },
+              {
+                "package": "libcurl4-dev",
+                "raw": "libcurl4-dev",
+                "version": null
+              }
+            ],
+            "suite": "noble-updates",
+            "version": "8.5.0-2ubuntu10.6"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libcurl4t64 (= 8.5.0-2ubuntu10.6)"
+          ],
+          "match_kind": "direct",
+          "package": "libcurl4-openssl-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [
+            {
+              "package": "libcurl-dev",
+              "raw": "libcurl-dev",
+              "version": null
+            },
+            {
+              "package": "libcurl-ssl-dev",
+              "raw": "libcurl-ssl-dev",
+              "version": null
+            },
+            {
+              "package": "libcurl3-dev",
+              "raw": "libcurl3-dev",
+              "version": null
+            },
+            {
+              "package": "libcurl3-openssl-dev",
+              "raw": "libcurl3-openssl-dev",
+              "version": null
+            },
+            {
+              "package": "libcurl4-dev",
+              "raw": "libcurl4-dev",
+              "version": null
+            }
+          ],
+          "suite": "noble-security",
+          "version": "8.5.0-2ubuntu10.6"
+        },
+        "status": "direct"
+      },
+      "libfontconfig1-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libfontconfig-dev (= 2.15.0-1.1ubuntu2)"
+            ],
+            "match_kind": "direct",
+            "package": "libfontconfig1-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "2.15.0-1.1ubuntu2"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libfontconfig-dev (= 2.15.0-1.1ubuntu2)"
+          ],
+          "match_kind": "direct",
+          "package": "libfontconfig1-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble",
+          "version": "2.15.0-1.1ubuntu2"
+        },
+        "status": "direct"
+      },
+      "libfreetype6-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libfreetype6 (= 2.13.2+dfsg-1build3)",
+              "libbrotli-dev",
+              "libbz2-dev",
+              "libc6-dev | libc-dev",
+              "libpng-dev",
+              "zlib1g-dev | libz-dev"
+            ],
+            "match_kind": "virtual_provides",
+            "package": "libfreetype-dev",
+            "pre_depends": [],
+            "provided_as": {
+              "package": "libfreetype6-dev",
+              "raw": "libfreetype6-dev (= 2.13.2+dfsg-1build3)",
+              "version": "2.13.2+dfsg-1build3"
+            },
+            "provides": [
+              {
+                "package": "libfreetype6-dev",
+                "raw": "libfreetype6-dev (= 2.13.2+dfsg-1build3)",
+                "version": "2.13.2+dfsg-1build3"
+              }
+            ],
+            "suite": "noble",
+            "version": "2.13.2+dfsg-1build3"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libfreetype6 (= 2.13.2+dfsg-1build3)",
+            "libbrotli-dev",
+            "libbz2-dev",
+            "libc6-dev | libc-dev",
+            "libpng-dev",
+            "zlib1g-dev | libz-dev"
+          ],
+          "match_kind": "virtual_provides",
+          "package": "libfreetype-dev",
+          "pre_depends": [],
+          "provided_as": {
+            "package": "libfreetype6-dev",
+            "raw": "libfreetype6-dev (= 2.13.2+dfsg-1build3)",
+            "version": "2.13.2+dfsg-1build3"
+          },
+          "provides": [
+            {
+              "package": "libfreetype6-dev",
+              "raw": "libfreetype6-dev (= 2.13.2+dfsg-1build3)",
+              "version": "2.13.2+dfsg-1build3"
+            }
+          ],
+          "suite": "noble",
+          "version": "2.13.2+dfsg-1build3"
+        },
+        "status": "virtual_provides"
+      },
+      "libfribidi-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libfribidi0 (= 1.0.13-3build1)"
+            ],
+            "match_kind": "direct",
+            "package": "libfribidi-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "1.0.13-3build1"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libfribidi0 (= 1.0.13-3build1)"
+          ],
+          "match_kind": "direct",
+          "package": "libfribidi-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble",
+          "version": "1.0.13-3build1"
+        },
+        "status": "direct"
+      },
+      "libharfbuzz-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "gir1.2-freetype2-2.0-dev",
+              "gir1.2-gobject-2.0-dev",
+              "gir1.2-harfbuzz-0.0 (= 8.3.0-2build2)",
+              "libharfbuzz0b (= 8.3.0-2build2)",
+              "libharfbuzz-icu0 (= 8.3.0-2build2)",
+              "libharfbuzz-gobject0 (= 8.3.0-2build2)",
+              "libharfbuzz-subset0 (= 8.3.0-2build2)",
+              "libharfbuzz-cairo0 (= 8.3.0-2build2)",
+              "libglib2.0-dev",
+              "libgraphite2-dev",
+              "libicu-dev",
+              "libfreetype-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libharfbuzz-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [
+              {
+                "package": "gir1.2-harfbuzz-0.0-dev",
+                "raw": "gir1.2-harfbuzz-0.0-dev (= 8.3.0-2build2)",
+                "version": "8.3.0-2build2"
+              }
+            ],
+            "suite": "noble",
+            "version": "8.3.0-2build2"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "gir1.2-freetype2-2.0-dev",
+            "gir1.2-gobject-2.0-dev",
+            "gir1.2-harfbuzz-0.0 (= 8.3.0-2build2)",
+            "libharfbuzz0b (= 8.3.0-2build2)",
+            "libharfbuzz-icu0 (= 8.3.0-2build2)",
+            "libharfbuzz-gobject0 (= 8.3.0-2build2)",
+            "libharfbuzz-subset0 (= 8.3.0-2build2)",
+            "libharfbuzz-cairo0 (= 8.3.0-2build2)",
+            "libglib2.0-dev",
+            "libgraphite2-dev",
+            "libicu-dev",
+            "libfreetype-dev"
+          ],
+          "match_kind": "direct",
+          "package": "libharfbuzz-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [
+            {
+              "package": "gir1.2-harfbuzz-0.0-dev",
+              "raw": "gir1.2-harfbuzz-0.0-dev (= 8.3.0-2build2)",
+              "version": "8.3.0-2build2"
+            }
+          ],
+          "suite": "noble",
+          "version": "8.3.0-2build2"
+        },
+        "status": "direct"
+      },
+      "libicu-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libicu74 (= 74.2-1ubuntu3)",
+              "icu-devtools (>= 74.2-1ubuntu3)",
+              "libc6-dev | libc-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libicu-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "74.2-1ubuntu3"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libicu74 (= 74.2-1ubuntu3.1)",
+              "icu-devtools (>= 74.2-1ubuntu3.1)",
+              "libc6-dev | libc-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libicu-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-updates",
+            "version": "74.2-1ubuntu3.1"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libicu74 (= 74.2-1ubuntu3.1)",
+            "icu-devtools (>= 74.2-1ubuntu3.1)",
+            "libc6-dev | libc-dev"
+          ],
+          "match_kind": "direct",
+          "package": "libicu-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble-updates",
+          "version": "74.2-1ubuntu3.1"
+        },
+        "status": "direct"
+      },
+      "libjpeg-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libjpeg8-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libjpeg-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "8c-2ubuntu11"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libjpeg8-dev"
+          ],
+          "match_kind": "direct",
+          "package": "libjpeg-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble",
+          "version": "8c-2ubuntu11"
+        },
+        "status": "direct"
+      },
+      "libpng-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libpng16-16t64 (= 1.6.43-5build1)",
+              "zlib1g-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libpng-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "1.6.43-5build1"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libpng16-16t64 (= 1.6.43-5ubuntu0.3)",
+              "zlib1g-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libpng-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-security",
+            "version": "1.6.43-5ubuntu0.3"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libpng16-16t64 (= 1.6.43-5ubuntu0.3)",
+              "zlib1g-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libpng-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-updates",
+            "version": "1.6.43-5ubuntu0.3"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libpng16-16t64 (= 1.6.43-5ubuntu0.3)",
+            "zlib1g-dev"
+          ],
+          "match_kind": "direct",
+          "package": "libpng-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble-security",
+          "version": "1.6.43-5ubuntu0.3"
+        },
+        "status": "direct"
+      },
+      "libssl-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libssl3t64 (= 3.0.13-0ubuntu3)"
+            ],
+            "match_kind": "direct",
+            "package": "libssl-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "3.0.13-0ubuntu3"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libssl3t64 (= 3.0.13-0ubuntu3.7)"
+            ],
+            "match_kind": "direct",
+            "package": "libssl-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-security",
+            "version": "3.0.13-0ubuntu3.7"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libssl3t64 (= 3.0.13-0ubuntu3.7)"
+            ],
+            "match_kind": "direct",
+            "package": "libssl-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-updates",
+            "version": "3.0.13-0ubuntu3.7"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libssl3t64 (= 3.0.13-0ubuntu3.7)"
+          ],
+          "match_kind": "direct",
+          "package": "libssl-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble-security",
+          "version": "3.0.13-0ubuntu3.7"
+        },
+        "status": "direct"
+      },
+      "libtiff-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libc6-dev | libc-dev",
+              "libjbig-dev",
+              "libjpeg-dev",
+              "liblzma-dev",
+              "libzstd-dev",
+              "libwebp-dev",
+              "libtiff6 (= 4.5.1+git230720-4ubuntu2)",
+              "libtiffxx6 (= 4.5.1+git230720-4ubuntu2)",
+              "zlib1g-dev",
+              "libdeflate-dev",
+              "liblerc-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libtiff-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "4.5.1+git230720-4ubuntu2"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libc6-dev | libc-dev",
+              "libjbig-dev",
+              "libjpeg-dev",
+              "liblzma-dev",
+              "libzstd-dev",
+              "libwebp-dev",
+              "libtiff6 (= 4.5.1+git230720-4ubuntu2.4)",
+              "libtiffxx6 (= 4.5.1+git230720-4ubuntu2.4)",
+              "zlib1g-dev",
+              "libdeflate-dev",
+              "liblerc-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libtiff-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-security",
+            "version": "4.5.1+git230720-4ubuntu2.4"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libc6-dev | libc-dev",
+              "libjbig-dev",
+              "libjpeg-dev",
+              "liblzma-dev",
+              "libzstd-dev",
+              "libwebp-dev",
+              "libtiff6 (= 4.5.1+git230720-4ubuntu2.4)",
+              "libtiffxx6 (= 4.5.1+git230720-4ubuntu2.4)",
+              "zlib1g-dev",
+              "libdeflate-dev",
+              "liblerc-dev"
+            ],
+            "match_kind": "direct",
+            "package": "libtiff-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-updates",
+            "version": "4.5.1+git230720-4ubuntu2.4"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libc6-dev | libc-dev",
+            "libjbig-dev",
+            "libjpeg-dev",
+            "liblzma-dev",
+            "libzstd-dev",
+            "libwebp-dev",
+            "libtiff6 (= 4.5.1+git230720-4ubuntu2.4)",
+            "libtiffxx6 (= 4.5.1+git230720-4ubuntu2.4)",
+            "zlib1g-dev",
+            "libdeflate-dev",
+            "liblerc-dev"
+          ],
+          "match_kind": "direct",
+          "package": "libtiff-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble-security",
+          "version": "4.5.1+git230720-4ubuntu2.4"
+        },
+        "status": "direct"
+      },
+      "libxml2-dev": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libicu-dev",
+              "libxml2 (= 2.9.14+dfsg-1.3ubuntu3)"
+            ],
+            "match_kind": "direct",
+            "package": "libxml2-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "2.9.14+dfsg-1.3ubuntu3"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libicu-dev",
+              "libxml2 (= 2.9.14+dfsg-1.3ubuntu3.7)"
+            ],
+            "match_kind": "direct",
+            "package": "libxml2-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-security",
+            "version": "2.9.14+dfsg-1.3ubuntu3.7"
+          },
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "libicu-dev",
+              "libxml2 (= 2.9.14+dfsg-1.3ubuntu3.7)"
+            ],
+            "match_kind": "direct",
+            "package": "libxml2-dev",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble-updates",
+            "version": "2.9.14+dfsg-1.3ubuntu3.7"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "libicu-dev",
+            "libxml2 (= 2.9.14+dfsg-1.3ubuntu3.7)"
+          ],
+          "match_kind": "direct",
+          "package": "libxml2-dev",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble-security",
+          "version": "2.9.14+dfsg-1.3ubuntu3.7"
+        },
+        "status": "direct"
+      },
+      "pkg-config": {
+        "ambiguous_providers": [],
+        "candidates": [
+          {
+            "architecture": "arm64",
+            "component": "main",
+            "depends": [
+              "pkgconf (>= 1.8.0-7~)"
+            ],
+            "match_kind": "direct",
+            "package": "pkg-config",
+            "pre_depends": [],
+            "provided_as": null,
+            "provides": [],
+            "suite": "noble",
+            "version": "1.8.1-2build1"
+          }
+        ],
+        "selected": {
+          "architecture": "arm64",
+          "component": "main",
+          "depends": [
+            "pkgconf (>= 1.8.0-7~)"
+          ],
+          "match_kind": "direct",
+          "package": "pkg-config",
+          "pre_depends": [],
+          "provided_as": null,
+          "provides": [],
+          "suite": "noble",
+          "version": "1.8.1-2build1"
+        },
+        "status": "direct"
+      }
+    }
+  },
+  "canonical_sha256": "aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a"
+}
