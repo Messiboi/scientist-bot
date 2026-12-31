@@ -27,6 +27,36 @@ from .evidence import CodeEvidence
 
 _REGISTRY_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
 _LOCAL_IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_R_NUMERIC_VERSION_RE = re.compile(r"^\d+(?:[.-]\d+)*$")
+
+CASE_A_DIRECT_R_PACKAGES: tuple[str, ...] = (
+    "broom",
+    "forcats",
+    "fs",
+    "glmnet",
+    "glue",
+    "pROC",
+    "patchwork",
+    "rsample",
+    "tidyverse",
+    "yardstick",
+)
+
+
+def _compare_r_numeric_versions(actual: str, required: str) -> int:
+    """Compare two numeric R version strings (`.` or `-` separators)."""
+    a_clean = actual.strip()
+    b_clean = required.strip()
+    if not _R_NUMERIC_VERSION_RE.fullmatch(a_clean):
+        raise ValueError(f"invalid numeric R version: {actual!r}")
+    if not _R_NUMERIC_VERSION_RE.fullmatch(b_clean):
+        raise ValueError(f"invalid numeric R version: {required!r}")
+    a_parts = [int(x) for x in re.split(r"[.-]", a_clean)]
+    b_parts = [int(x) for x in re.split(r"[.-]", b_clean)]
+    max_len = max(len(a_parts), len(b_parts))
+    a_parts.extend([0] * (max_len - len(a_parts)))
+    b_parts.extend([0] * (max_len - len(b_parts)))
+    return -1 if a_parts < b_parts else (1 if a_parts > b_parts else 0)
 
 
 def classify_image_identity(value: str) -> Literal["registry_digest", "local_image_id"]:
@@ -436,15 +466,23 @@ class BuildAuthorizationManifest(BaseModel):
     base_image_digest: str = Field(..., min_length=1)
     runtime_image_reference: str = Field(..., min_length=1)
     ubuntu_snapshot_id: str = Field(..., min_length=1)
+    ubuntu_apt_manifest_path: str | None = None
     ubuntu_apt_manifest_sha256: SHA256Str
     ppm_snapshot_date: str = Field(..., min_length=1)
     ppm_source_canonical_sha256: SHA256Str
+    ppm_binary_manifest_path: str | None = None
     ppm_binary_manifest_sha256: SHA256Str
     dockerfile_path: str = Field(..., min_length=1)
     dockerfile_sha256: SHA256Str
+    dockerignore_path: str | None = None
+    dockerignore_sha256: SHA256Str | None = None
+    docker_build_context_files: dict[str, SHA256Str] = Field(default_factory=dict)
     build_script_path: str | None = None
     build_script_sha256: SHA256Str | None = None
     permitted_build_network_sources: list[str] = Field(..., min_length=1)
+    network_enforcement_mode: Literal["declaration_only_not_enforced", "prefetch_offline_build"] = (
+        "declaration_only_not_enforced"
+    )
     explicitly_excluded: list[str] = Field(..., min_length=1)
     required_build_time_checks: list[str] = Field(..., min_length=1)
     copies_author_script_into_image: Literal[False] = False
@@ -455,6 +493,26 @@ class BuildAuthorizationManifest(BaseModel):
     def validate_build_manifest(self) -> BuildAuthorizationManifest:
         classify_image_identity(self.base_image_digest)
         self.dockerfile_path = validate_relative_path(self.dockerfile_path, "dockerfile_path")
+        if self.ubuntu_apt_manifest_path is not None:
+            self.ubuntu_apt_manifest_path = validate_relative_path(
+                self.ubuntu_apt_manifest_path, "ubuntu_apt_manifest_path"
+            )
+        if self.ppm_binary_manifest_path is not None:
+            self.ppm_binary_manifest_path = validate_relative_path(
+                self.ppm_binary_manifest_path, "ppm_binary_manifest_path"
+            )
+        if bool(self.dockerignore_path) != bool(self.dockerignore_sha256):
+            raise ValueError(
+                "dockerignore_path and dockerignore_sha256 must either both be set or both be None"
+            )
+        if self.dockerignore_path is not None:
+            self.dockerignore_path = validate_relative_path(
+                self.dockerignore_path, "dockerignore_path"
+            )
+        normalized_ctx: dict[str, str] = {}
+        for rel_p, digest in self.docker_build_context_files.items():
+            normalized_ctx[validate_relative_path(rel_p, "docker_build_context_files key")] = digest
+        self.docker_build_context_files = dict(sorted(normalized_ctx.items()))
         if self.build_script_path is not None:
             self.build_script_path = validate_relative_path(
                 self.build_script_path, "build_script_path"
@@ -509,8 +567,12 @@ class BuildAuthorizationRecord(BaseModel):
         return self
 
     def validate_build_readiness(self, manifest: BuildAuthorizationManifest) -> list[str]:
-        """Verify build authorization matches the exact canonical build manifest."""
+        """Verify build authorization matches an approved, ready build manifest."""
         errors: list[str] = []
+        if manifest.status != "ready_for_build_approval":
+            errors.append(
+                f"build manifest status is {manifest.status!r} (must be 'ready_for_build_approval')"
+            )
         if self.status != "approved":
             errors.append(f"build authorization status is {self.status!r} (must be 'approved')")
         if not (self.approver and self.approver.strip()):
@@ -546,6 +608,10 @@ class RuntimeBuildRecord(BaseModel):
     matrix_version_verified: str | None = None
     session_info_sha256: SHA256Str | None = None
     installed_packages_sha256: SHA256Str | None = None
+    direct_packages_loaded: list[str] = Field(default_factory=list)
+    installed_closure_verified: bool = False
+    installed_closure_report_sha256: SHA256Str | None = None
+    package_comparison_summary: dict[str, int] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_distinct_identities(self) -> RuntimeBuildRecord:
@@ -559,6 +625,93 @@ class RuntimeBuildRecord(BaseModel):
                 "(final built runtime image cannot reuse the upstream base digest)"
             )
         return self
+
+    def validate_against_build(
+        self,
+        *,
+        manifest: BuildAuthorizationManifest,
+        auth_record: BuildAuthorizationRecord,
+        required_direct_packages: tuple[str, ...] = CASE_A_DIRECT_R_PACKAGES,
+        expected_closure_count: int = 118,
+    ) -> list[str]:
+        """Validate post-build evidence against the approved build manifest and record."""
+        errors = list(auth_record.validate_build_readiness(manifest))
+        computed_manifest_sha = hash_build_manifest(manifest)
+
+        if self.build_id != manifest.build_id:
+            errors.append(
+                f"runtime build record build_id ({self.build_id!r}) != "
+                f"manifest.build_id ({manifest.build_id!r})"
+            )
+        if self.build_manifest_sha256 != computed_manifest_sha:
+            errors.append(
+                "runtime build record build_manifest_sha256 does not match canonical hash "
+                "of BuildAuthorizationManifest"
+            )
+        if self.runtime_image_reference != manifest.runtime_image_reference:
+            errors.append(
+                f"runtime_image_reference ({self.runtime_image_reference!r}) != "
+                f"manifest.runtime_image_reference ({manifest.runtime_image_reference!r})"
+            )
+        if _extract_sha256_digest(self.base_image_digest) != _extract_sha256_digest(
+            manifest.base_image_digest
+        ):
+            errors.append(
+                "runtime build record base_image_digest does not match manifest.base_image_digest"
+            )
+        if _extract_sha256_digest(self.runtime_image_identity) == _extract_sha256_digest(
+            manifest.base_image_digest
+        ):
+            errors.append("runtime_image_identity must differ from manifest.base_image_digest")
+
+        # Required post-build scientific & provenance checks
+        if not self.matrix_version_verified or not self.matrix_version_verified.strip():
+            errors.append("missing verified Matrix package version (requires >= 1.0-6)")
+        else:
+            try:
+                if _compare_r_numeric_versions(self.matrix_version_verified, "1.0-6") < 0:
+                    errors.append(
+                        f"verified Matrix version {self.matrix_version_verified!r} is below 1.0-6"
+                    )
+            except ValueError as exc:
+                errors.append(f"invalid matrix_version_verified: {exc}")
+
+        if not self.session_info_sha256:
+            errors.append("missing session_info_sha256 evidence")
+        if not self.installed_packages_sha256:
+            errors.append("missing installed_packages_sha256 evidence")
+
+        loaded = set(self.direct_packages_loaded)
+        missing_direct = sorted(set(required_direct_packages) - loaded)
+        if missing_direct:
+            errors.append(
+                "not all required direct packages loaded: missing " + ", ".join(missing_direct)
+            )
+
+        if not self.installed_closure_verified:
+            errors.append("installed_closure_verified must be True")
+        if not self.installed_closure_report_sha256:
+            errors.append("missing installed_closure_report_sha256 evidence")
+
+        summary = self.package_comparison_summary
+        if not summary:
+            errors.append("missing package_comparison_summary for 118-package closure")
+        else:
+            if summary.get("missing", -1) != 0:
+                errors.append(
+                    f"package comparison reports missing={summary.get('missing')} (must be 0)"
+                )
+            if summary.get("version_mismatches", -1) != 0:
+                errors.append(
+                    "package comparison reports "
+                    f"version_mismatches={summary.get('version_mismatches')} (must be 0)"
+                )
+            if summary.get("exact_matches", -1) != expected_closure_count:
+                errors.append(
+                    f"package comparison exact_matches={summary.get('exact_matches')} "
+                    f"(expected {expected_closure_count})"
+                )
+        return errors
 
 
 def hash_scientific_approval_packet(packet: ScientificApprovalPacket) -> str:

@@ -6,9 +6,9 @@
   "authorizes_paid_services": false,
   "authorizes_research_execution": false,
   "build_id": "case-a-r-4.5.0-arm64-build-v1",
-  "build_manifest_sha256": "27867fec104f70e354606984c5cce6f634689e202a877f3c1aa624f47f630c94",
+  "build_manifest_sha256": "c21fdde3daba9ca95af769479021559684c744de4392d57712f26a48155a78d9",
   "decided_at_utc": null,
-  "notes": "PROPOSAL ONLY \u2014 UNAPPROVED. Approving this record authorizes building the local Case A R 4.5.0 ARM64 runtime image ONLY; it never authorizes running R Script.R, any experiment, GPU/AxonOS usage, runtime network access, or paid services.",
+  "notes": "PROPOSAL ONLY \u2014 UNAPPROVED. Approving this record authorizes building the local Case A R 4.5.0 ARM64 runtime image ONLY; it never authorizes running R Script.R, any experiment, GPU/AxonOS usage, runtime network access, or paid services. Note: manifest status must be promoted to 'ready_for_build_approval' before approval.",
   "schema_version": 1,
   "status": "pending"
 }

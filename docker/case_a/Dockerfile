@@ -81,7 +81,7 @@ RUN Rscript --vanilla -e ' \
   writeLines(matrix_ver, "/opt/scientist-bot/matrix_version.txt"); \
   for (p in pkgs) suppressPackageStartupMessages(library(p, character.only = TRUE)); \
   writeLines(capture.output(sessionInfo()), "/opt/scientist-bot/sessionInfo.txt"); \
-  ip <- installed.packages()[, c("Package", "Version", "License", "Built")]; \
+  ip <- installed.packages()[, c("Package", "Version", "Priority", "License", "Built")]; \
   write.csv(ip, "/opt/scientist-bot/installed_packages.csv", row.names = FALSE); \
   ' && chmod -R a+rX /usr/local/lib/R/site-library /opt/scientist-bot
 

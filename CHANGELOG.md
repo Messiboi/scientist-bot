@@ -3,6 +3,32 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.9: Build Authorization Gate Hardening
+
+### Fixed / Added
+- Fixed `BuildAuthorizationRecord.validate_build_readiness()` status bypass:
+  build readiness now strictly requires
+  `BuildAuthorizationManifest.status == "ready_for_build_approval"` and rejects
+  `proposal_unbuilt`.
+- Added `src/scientist_bot/core/build_preflight.py` with byte-level,
+  symlink-safe repository verification (`verify_build_authorization_preflight`),
+  default-deny `.dockerignore` validation, strict `installed_packages.csv`
+  parsing, and deterministic 118-package closure comparison
+  (`compare_installed_packages_to_manifest`).
+- Strengthened `RuntimeBuildRecord` with `validate_against_build()` requiring
+  verified `Matrix >= 1.0-6`, `session_info_sha256`,
+  `installed_packages_sha256`, all 10 direct packages loaded, and verified
+  118-package closure summary.
+- Added default-deny repo-root `.dockerignore` (`93e3839bdb50...`), added
+  `Priority` column to `docker/case_a/Dockerfile` (`1806ef599459...`), marked
+  `network_enforcement_mode: "declaration_only_not_enforced"`, and documented
+  the prefetch-and-offline-build enforcement design in
+  `docs/CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md` (Section 12).
+- Updated `docker/case_a/build_authorization_manifest.json` (`c21fdde3daba...`),
+  `build_authorization_record.json` (still `pending`), and
+  `runtime_manifest.json` (still unbuilt/unapproved); kept all 3 research
+  approval decisions `pending` and `target_frozen = false`.
+
 ## [Unreleased] — Milestone 4D.8: Final Build Prep, Image Identity & Gate Separation
 
 ### Added / Updated

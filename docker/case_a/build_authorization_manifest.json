@@ -6,8 +6,14 @@
   "build_script_sha256": null,
   "copies_author_script_into_image": false,
   "copies_dataset_into_image": false,
+  "docker_build_context_files": {
+    "docker/case_a/Dockerfile": "1806ef599459107dbd24ccd596f204e621444bac31debcd3f49a447e447b8465",
+    "docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json": "57d0b785175fa156e8bcae8f67ec89560294c5b2909287294905ef057207110d"
+  },
   "dockerfile_path": "docker/case_a/Dockerfile",
-  "dockerfile_sha256": "fb0d77b9f32c4e9af7191a5ce2aa585963ed8308dfa2ad82e2e6651f14c2c5b0",
+  "dockerfile_sha256": "1806ef599459107dbd24ccd596f204e621444bac31debcd3f49a447e447b8465",
+  "dockerignore_path": ".dockerignore",
+  "dockerignore_sha256": "93e3839bdb50ac604e74ba443e9d76e1bcbd3493db623efbd83ea7290fe39dfe",
   "explicitly_excluded": [
     "Running the author's original R Script.R or derived wrapper",
     "Running any research experiment or benchmark",
@@ -15,19 +21,22 @@
     "Network access during eventual research execution (--network none)",
     "Paid services, payment cards, KYC, credentials, or external image registries"
   ],
+  "network_enforcement_mode": "declaration_only_not_enforced",
   "permitted_build_network_sources": [
     "registry-1.docker.io (rocker/r-ver:4.5.0 ARM64 base layers)",
     "snapshot.ubuntu.com (Ubuntu 24.04 noble arm64 snapshot 20260129T000000Z)",
     "packagemanager.posit.co (PPM CRAN 2026-01-29 noble-aarch64/4.5 binaries)"
   ],
   "platform": "linux/arm64",
+  "ppm_binary_manifest_path": "docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json",
   "ppm_binary_manifest_sha256": "7c2749de553f4ad25f0bcdc2ac899757396aed4ad9a180556c19b5755b83902c",
   "ppm_snapshot_date": "2026-01-29",
   "ppm_source_canonical_sha256": "5ea09b73828edcaacdf15986068f624f66601b1d0eb476dcaf68dfb20fd2a887",
   "required_build_time_checks": [
     "packageVersion(\"Matrix\") >= 1.0-6",
     "All 10 direct packages load under non-root UID 65534:65534 with --read-only",
-    "Emit /opt/scientist-bot/sessionInfo.txt and installed_packages.csv",
+    "Emit /opt/scientist-bot/sessionInfo.txt and installed_packages.csv (with Priority)",
+    "Compare all 118 installed package versions against case_a_ppm_arm64_binary_2026-01-29.json",
     "Record final local content-addressed runtime image ID (sha256:<64-hex>)"
   ],
   "requires_paid_registry_or_credentials": false,
@@ -35,6 +44,7 @@
   "runtime_image_reference": "scientist-bot/case-a-r:4.5.0-20260129",
   "schema_version": 1,
   "status": "proposal_unbuilt",
+  "ubuntu_apt_manifest_path": "docs/evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json",
   "ubuntu_apt_manifest_sha256": "aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a",
   "ubuntu_snapshot_id": "20260129T000000Z"
 }

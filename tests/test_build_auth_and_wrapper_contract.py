@@ -10,11 +10,18 @@ import pytest
 from pydantic import ValidationError
 
 from scientist_bot.adapters.docker_backend import DockerExecutionPolicy, DockerIsolatedBackend
+from scientist_bot.core.build_preflight import (
+    compare_installed_packages_to_manifest,
+    load_expected_ppm_packages,
+    parse_installed_packages_csv,
+    verify_build_authorization_preflight,
+)
 from scientist_bot.core.hashing import sha256_file
 from scientist_bot.core.input_snapshot import prepare_execution_input_snapshot
 from scientist_bot.schemas.dataset_audit import DatasetComparisonReport
 from scientist_bot.schemas.evidence import CodeEvidence
 from scientist_bot.schemas.execution import (
+    CASE_A_DIRECT_R_PACKAGES,
     ApprovalRecord,
     BuildAuthorizationManifest,
     BuildAuthorizationRecord,
@@ -247,22 +254,57 @@ def test_committed_build_authorization_artifacts_are_pending_and_hash_bound() ->
     assert rt["build_manifest_sha256"] == hash_build_manifest(bm)
     assert rt["base_image_digest"] == _BASE_DIGEST
 
-    # Build authorization cannot pass while pending.
+    # Build authorization cannot pass while pending OR while manifest is proposal_unbuilt.
     errs = ba.validate_build_readiness(bm)
+    assert any("ready_for_build_approval" in e for e in errs)
     assert any("must be 'approved'" in e for e in errs)
 
-    # Tampering with build manifest breaks build authorization binding even if approved.
-    approved_ba = ba.model_copy(
+    # CRITICAL M4D.9 regression: approved record + proposal_unbuilt manifest MUST FAIL.
+    approved_against_proposal = ba.model_copy(
         update={
             "status": "approved",
             "approver": "alice",
             "decided_at_utc": "2026-12-31T12:00:00+00:00",
         }
     )
-    assert approved_ba.validate_build_readiness(bm) == []
-    tampered_bm = bm.model_copy(update={"dockerfile_sha256": "f" * 64})
-    tamper_errs = approved_ba.validate_build_readiness(tampered_bm)
-    assert any("does not match canonical hash" in e for e in tamper_errs)
+    prop_errs = approved_against_proposal.validate_build_readiness(bm)
+    assert any("ready_for_build_approval" in e for e in prop_errs)
+
+    # Approved record + ready_for_build_approval manifest + matching hash passes!
+    ready_bm = bm.model_copy(update={"status": "ready_for_build_approval"})
+    ready_ba = BuildAuthorizationRecord(
+        build_id=ready_bm.build_id,
+        status="approved",
+        build_manifest_sha256=hash_build_manifest(ready_bm),
+        approver="alice",
+        decided_at_utc="2026-12-31T12:00:00+00:00",
+    )
+    assert ready_ba.validate_build_readiness(ready_bm) == []
+
+    # Real byte-level preflight verification against committed repo files passes cleanly.
+    assert verify_build_authorization_preflight(_REPO_ROOT, ready_bm, ready_ba) == []
+
+    # Tampering with Dockerfile, build script, or package evidence hash MUST FAIL.
+    for field, value in (
+        ("dockerfile_sha256", "f" * 64),
+        ("ppm_binary_manifest_sha256", "e" * 64),
+        ("ubuntu_apt_manifest_sha256", "d" * 64),
+        ("ppm_source_canonical_sha256", "c" * 64),
+    ):
+        tampered_bm = ready_bm.model_copy(update={field: value})
+        tamper_errs = ready_ba.validate_build_readiness(tampered_bm)
+        assert any("does not match canonical hash" in e for e in tamper_errs)
+
+    # Tampering with build script hash (even when manifest hash is recomputed) fails preflight!
+    bs_bm = ready_bm.model_copy(
+        update={
+            "build_script_path": "docker/case_a/Dockerfile",
+            "build_script_sha256": "9" * 64,
+        }
+    )
+    bs_ba = ready_ba.model_copy(update={"build_manifest_sha256": hash_build_manifest(bs_bm)})
+    bs_errs = verify_build_authorization_preflight(_REPO_ROOT, bs_bm, bs_ba)
+    assert any("build script SHA-256 mismatch" in e for e in bs_errs)
 
     # Hard Literal[False] locks reject granting execution/network/GPU/paid authority.
     with pytest.raises(ValidationError):
@@ -365,3 +407,145 @@ def test_case_a_dataset_comparison_evidence_integrity() -> None:
     assert report.cell_mismatches == 0
     assert report.identical_substantive_data is True
     assert rt["dataset_selection_proposal"]["comparison_report_sha256"] == sha256_file(cmp_path)
+
+
+def test_build_preflight_rejects_symlinks_and_undeclared_dockerignore(tmp_path: Path) -> None:
+    bm = BuildAuthorizationManifest.model_validate_json(
+        (_REPO_ROOT / "docker" / "case_a" / "build_authorization_manifest.json").read_text()
+    )
+    # Build an isolated copy of the minimal build context inside tmp_path.
+    df = tmp_path / "docker" / "case_a" / "Dockerfile"
+    df.parent.mkdir(parents=True)
+    df.write_bytes((_REPO_ROOT / "docker" / "case_a" / "Dockerfile").read_bytes())
+
+    ppm_dest = tmp_path / "docs" / "evidence" / "case_a_ppm_arm64_binary_2026-01-29.json"
+    apt_dest = tmp_path / "docs" / "evidence" / "case_a_ubuntu_arm64_apt_20260129T000000Z.json"
+    ppm_dest.parent.mkdir(parents=True)
+    ppm_dest.write_bytes((_REPO_ROOT / bm.ppm_binary_manifest_path).read_bytes())  # type: ignore[operator]
+    apt_dest.write_bytes((_REPO_ROOT / bm.ubuntu_apt_manifest_path).read_bytes())  # type: ignore[operator]
+
+    # Case 1: .dockerignore allowlists an undeclared secret/data file -> MUST FAIL.
+    bad_di = tmp_path / ".dockerignore"
+    bad_di.write_text(
+        "*\n!docker/case_a/Dockerfile\n"
+        "!docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json\n"
+        "!data.csv\n",
+        encoding="utf-8",
+    )
+    ready_bm = bm.model_copy(
+        update={
+            "status": "ready_for_build_approval",
+            "dockerignore_sha256": sha256_file(bad_di),
+        }
+    )
+    ready_ba = BuildAuthorizationRecord(
+        build_id=ready_bm.build_id,
+        status="approved",
+        build_manifest_sha256=hash_build_manifest(ready_bm),
+        approver="alice",
+        decided_at_utc="2026-12-31T12:00:00+00:00",
+    )
+    di_errs = verify_build_authorization_preflight(tmp_path, ready_bm, ready_ba)
+    assert any("undeclared file(s): data.csv" in e for e in di_errs)
+
+    # Case 2: Dockerfile replaced with a symlink -> MUST FAIL.
+    outside = tmp_path / "outside_dockerfile"
+    outside.write_bytes(df.read_bytes())
+    df.unlink()
+    df.symlink_to(outside)
+    sym_errs = verify_build_authorization_preflight(tmp_path, ready_bm, ready_ba)
+    assert any("symlink" in e.lower() for e in sym_errs)
+
+
+def test_runtime_build_record_and_118_package_closure_comparator() -> None:
+    bm = BuildAuthorizationManifest.model_validate_json(
+        (_REPO_ROOT / "docker" / "case_a" / "build_authorization_manifest.json").read_text()
+    )
+    ready_bm = bm.model_copy(update={"status": "ready_for_build_approval"})
+    ready_ba = BuildAuthorizationRecord(
+        build_id=ready_bm.build_id,
+        status="approved",
+        build_manifest_sha256=hash_build_manifest(ready_bm),
+        approver="alice",
+        decided_at_utc="2026-12-31T12:00:00+00:00",
+    )
+
+    # Complete valid post-build record passes.
+    valid_rec = RuntimeBuildRecord(
+        build_id=ready_bm.build_id,
+        build_manifest_sha256=hash_build_manifest(ready_bm),
+        base_image_digest=ready_bm.base_image_digest,
+        runtime_image_reference=ready_bm.runtime_image_reference,
+        runtime_image_identity=_RUNTIME_LOCAL_ID,
+        built_at_utc="2026-12-31T13:00:00+00:00",
+        matrix_version_verified="1.7-3",
+        session_info_sha256="1" * 64,
+        installed_packages_sha256="2" * 64,
+        direct_packages_loaded=list(CASE_A_DIRECT_R_PACKAGES),
+        installed_closure_verified=True,
+        installed_closure_report_sha256="3" * 64,
+        package_comparison_summary={
+            "exact_matches": 118,
+            "missing": 0,
+            "version_mismatches": 0,
+            "unexpected": 0,
+        },
+    )
+    assert valid_rec.validate_against_build(manifest=ready_bm, auth_record=ready_ba) == []
+
+    # Missing required evidence / Matrix below 1.0-6 / missing direct pkg MUST FAIL.
+    incomplete = valid_rec.model_copy(
+        update={
+            "matrix_version_verified": "1.0-5",
+            "session_info_sha256": None,
+            "installed_packages_sha256": None,
+            "direct_packages_loaded": ["glmnet"],
+            "installed_closure_verified": False,
+            "installed_closure_report_sha256": None,
+            "package_comparison_summary": {
+                "exact_matches": 117,
+                "missing": 1,
+                "version_mismatches": 0,
+            },
+        }
+    )
+    inc_errs = incomplete.validate_against_build(manifest=ready_bm, auth_record=ready_ba)
+    assert any("below 1.0-6" in e for e in inc_errs)
+    assert any("session_info_sha256" in e for e in inc_errs)
+    assert any("installed_packages_sha256" in e for e in inc_errs)
+    assert any("missing" in e and "broom" in e for e in inc_errs)
+    assert any("installed_closure_verified must be True" in e for e in inc_errs)
+    assert any("missing=1" in e for e in inc_errs)
+
+    # Exercise deterministic comparator directly against committed 118-package manifest.
+    expected = load_expected_ppm_packages(
+        _REPO_ROOT / "docs" / "evidence" / "case_a_ppm_arm64_binary_2026-01-29.json"
+    )
+    assert len(expected) == 118
+
+    csv_lines = ["Package,Version,Priority,License"]
+    for pkg, ver in sorted(expected.items()):
+        if pkg == "broom":
+            continue  # simulate missing package
+        if pkg == "glmnet":
+            ver = "5.0"  # simulate version mismatch
+        csv_lines.append(f"{pkg},{ver},,MIT")
+    csv_lines.append("Matrix,1.7-3,recommended,GPL")
+    csv_lines.append("base,4.5.0,base,Part of R")
+    csv_lines.append("roguepkg,0.1.0,,MIT")
+
+    parsed_rows = parse_installed_packages_csv(("\n".join(csv_lines) + "\n").encode("utf-8"))
+    cmp_res = compare_installed_packages_to_manifest(expected, parsed_rows)
+    assert cmp_res["closure_exact_match"] is False
+    assert cmp_res["counts"] == {
+        "expected_total": 118,
+        "exact_matches": 116,
+        "missing": 1,
+        "version_mismatches": 1,
+        "unexpected": 1,
+        "base_recommended": 2,
+    }
+    assert "broom" in cmp_res["missing_packages"]
+    assert cmp_res["version_mismatches"]["glmnet"] == {"expected": "4.1-10", "installed": "5.0"}
+    assert "roguepkg" in cmp_res["unexpected_packages"]
+    assert "Matrix" in cmp_res["base_recommended_packages"]

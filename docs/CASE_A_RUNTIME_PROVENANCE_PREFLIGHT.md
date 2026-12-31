@@ -702,3 +702,42 @@ Governance remains unchanged: all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CAS
 
 - **Metric evidence:** PLOS PDF text-layer extraction supports the Brier equation (`page:9:el:306`), Table 1 reports Elastic-Net Brier `0.012` (`page:10:el:338`), `R Script.R:L148` uses `mean((p_hat - y_true)^2)`, and PMC copy (`PMC13412056`, Section 4.4.1, Eq. 12, p. 9) corroborates the formula. **Visual PDF screenshot confirmation remains unavailable / pending.**
 - **Dockerfile (`docker/case_a/Dockerfile`, SHA-256 `fb0d77b9f32c4e9af7191a5ce2aa585963ed8308dfa2ad82e2e6651f14c2c5b0`):** Unbuilt proposal. Copies NO author script, NO dataset, and NO credentials into the image; uses official two-stanza Deb822 `Snapshot: 20260129T000000Z`, `libfreetype-dev`, `libtiff-dev`, PPM `2026-01-29` `noble-aarch64/4.5`, world-readable `/usr/local/lib/R/site-library`, and unprivileged `USER 65534:65534`. Metadata verification does **not** prove package installation or loading succeeds.
+
+---
+
+## 12. Milestone 4D.9 — Build Authorization Gate Hardening, Build Context & Network Honesty
+
+> **STATUS: DESIGN, VALIDATION & PREPARATION ONLY — NO BUILD, NO INSTALL, ALL APPROVALS `pending`**
+
+### 12.1 Fixed Manifest Status Bypass & Byte-Level Preflight
+
+- `BuildAuthorizationRecord.validate_build_readiness()` now strictly rejects any `BuildAuthorizationManifest` whose `status != "ready_for_build_approval"` (including `proposal_unbuilt`).
+- New [build_preflight.py](../src/scientist_bot/core/build_preflight.py) recomputes SHA-256 directly from actual repository bytes before authorizing a build (never trusting manifest-stored hashes alone), checking symlink-free containment inside `repo_root` for:
+  - `docker/case_a/Dockerfile` (updated SHA-256: **`1806ef599459107dbd24ccd596f204e621444bac31debcd3f49a447e447b8465`** — adds `Priority` column to `installed_packages.csv`).
+  - Optional build script (when declared).
+  - `docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json` (canonical SHA-256 + embedded `source_canonical_sha256` cross-check; file SHA-256 **`57d0b785175fa156e8bcae8f67ec89560294c5b2909287294905ef057207110d`**).
+  - `docs/evidence/case_a_ubuntu_arm64_apt_20260129T000000Z.json` (canonical SHA-256 check).
+  - `.dockerignore` (SHA-256 **`93e3839bdb50ac604e74ba443e9d76e1bcbd3493db623efbd83ea7290fe39dfe`**) + exact `docker_build_context_files`.
+- Updated `build_authorization_manifest.json` SHA-256: **`c21fdde3daba9ca95af769479021559684c744de4392d57712f26a48155a78d9`** (`status: "proposal_unbuilt"`). `build_authorization_record.json` remains **`pending`**.
+
+### 12.2 Default-Deny Docker Build Context
+
+Repo-root [.dockerignore](../.dockerignore) enforces strict default-deny (`*`), allowlisting **only**:
+1. `docker/case_a/Dockerfile` (`1806ef599459...`)
+2. `docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json` (`57d0b785175f...`)
+
+`.git`, `src/`, `tests/`, local datasets (`data.csv`, `wdbc.data`), temporary files, and credentials are never sent to the Docker daemon.
+
+### 12.3 Honest Build Network Enforcement Assessment
+
+- **`permitted_build_network_sources` in JSON is a declaration only, NOT network enforcement** (`network_enforcement_mode: "declaration_only_not_enforced"`).
+- Default `docker build` has unrestricted outbound internet access during `RUN` instructions.
+- **Recommended zero-cost enforcement option (prefetch-and-offline-build):**
+  1. On the host, prefetch and hash-verify ONLY the pinned `rocker/r-ver@sha256:ae8a036c...` base layers, required `.deb` files from `snapshot.ubuntu.com` `20260129T000000Z` (verified against `Packages.gz` `SHA256`), and the 118 binary `.tar.gz` files from `packagemanager.posit.co/cran/2026-01-29/bin/linux/noble-aarch64/4.5/src/contrib/`.
+  2. Supply that verified local cache into `docker build --network=none` so build `RUN` steps perform zero outbound connections.
+- **Remaining limitations:** On macOS, Docker Desktop executes inside a LinuxKit VM with shared host networking. Host-side prefetch still relies on TLS and repository metadata integrity, and `--network=none` build behavior must be verified during an authorized build milestone (not tested here).
+
+### 12.4 Post-Build `RuntimeBuildRecord` & 118-Package Closure Comparator
+
+- `RuntimeBuildRecord.validate_against_build()` links the post-build record to the approved manifest, approved build record, `base_image_digest`, `runtime_image_reference`, distinct `runtime_image_identity`, verified `Matrix >= 1.0-6`, `session_info_sha256`, `installed_packages_sha256`, all 10 `direct_packages_loaded`, `installed_closure_verified=True`, `installed_closure_report_sha256`, and `package_comparison_summary`.
+- `compare_installed_packages_to_manifest()` deterministically compares `installed_packages.csv` against all 118 expected packages in `case_a_ppm_arm64_binary_2026-01-29.json`, reporting exact matches, missing packages, version mismatches, unexpected packages, and base/recommended R packages separately. No `RuntimeBuildRecord` has been created yet.

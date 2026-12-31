@@ -1,0 +1,6 @@
+# Default-deny: send nothing to the Docker build daemon unless explicitly allowlisted.
+# Excludes .git, src, tests, local datasets, temporary files, and any credentials.
+*
+
+!docker/case_a/Dockerfile
+!docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json
