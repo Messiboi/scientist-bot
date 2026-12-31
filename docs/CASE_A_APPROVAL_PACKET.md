@@ -76,4 +76,4 @@
 
 No generated plan, passing test suite, static analysis, or model output may promote any decision above from `pending` to `approved`.
 
-> **Human-attestation limit:** Approval records store approver names and timestamps as **human attestations only** — they are **not** cryptographic digital signatures or independently authenticated identities.
+> **Integrity & attestation limit:** Approval records store approver names and timestamps as **human attestations only** — they are **not** cryptographic digital signatures or independently authenticated identities. Canonical SHA-256 hashes (`manifest_sha256` → `approval_packet_sha256` → `ApprovalRecord`) detect accidental or unauthorized modification of records.

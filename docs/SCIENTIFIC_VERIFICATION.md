@@ -83,7 +83,17 @@ A core design rule of Scientist Bot is:
     canonical and mounted dataset SHA-256 bindings (with transformation notes +
     comparison evidence if a derived dataset differs from canonical UCI), and
     every immutable DOI/commit/artifact hash across packet and manifest.
-11. **Human-attestation limit:**
-    `ApprovalRecord` and `ScientificApprovalPacket` record approver names and
-    UTC timestamps as **human attestations only** — not cryptographic identity
-    verification or digital signatures.
+11. **Acyclic approval-packet hashing & immutable input snapshots:**
+    Hashes form a strict acyclic chain: `ExecutionManifest` →
+    `manifest_sha256` → `ScientificApprovalPacket` (no self-hash) →
+    `approval_packet_sha256` → `ApprovalRecord`. Derived execution datasets
+    require a hash-bound `DatasetComparisonEvidence` pointing to a validated
+    `DatasetComparisonReport` on disk (free-form claims like "zero mismatches"
+    are never accepted). `ExecutionInputSnapshot` copies exact script/dataset
+    bytes into read-only (`0o400`/`0o500`) per-run directories mounted `:ro`
+    and re-verified immediately before container launch.
+12. **Honest security limits:**
+    Hashes protect record integrity and detect accidental/unauthorized changes,
+    and read-only permissions prevent accidental edits — they do **not**
+    provide cryptographic human identity verification, digital signatures, or
+    protection against a privileged host attacker or same-user `chmod`.

@@ -27,6 +27,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scientist_bot.core.hashing import sha256_bytes
+from scientist_bot.core.input_snapshot import (
+    ExecutionInputSnapshot,
+    verify_dataset_comparison_report,
+    verify_execution_input_snapshot,
+)
 from scientist_bot.core.security import redact_secrets, resolve_safe_path
 from scientist_bot.schemas.execution import (
     ApprovalRecord,
@@ -34,6 +39,7 @@ from scientist_bot.schemas.execution import (
     ExecutionResult,
     ScientificApprovalPacket,
     hash_execution_manifest,
+    hash_scientific_approval_packet,
 )
 
 _PINNED_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
@@ -191,11 +197,12 @@ class DockerIsolatedBackend:
         *,
         manifest_sha256: str,
         approval_packet: ScientificApprovalPacket | None = None,
+        input_snapshot: ExecutionInputSnapshot | None = None,
         dataset_rel_path: str | None = None,
         expected_dataset_sha256: str | None = None,
         extra_docker_flags: list[str] | None = None,
     ) -> ExecutionResult:
-        """Validate every approval/hash/dataset/policy gate before invoking the container runner."""
+        """Validate the complete 13-point approval/hash/snapshot chain before container launch."""
         if extra_docker_flags:
             raise PermissionError("arbitrary user-supplied Docker flags are strictly forbidden")
         if manifest.status != "ready":
@@ -205,7 +212,7 @@ class DockerIsolatedBackend:
         if manifest.gpu_required:
             raise RuntimeError("DockerIsolatedBackend does not support GPU workloads")
 
-        # Always recompute canonical manifest SHA-256; never trust caller-supplied digest alone.
+        # 1. Recompute canonical manifest SHA-256; never trust caller-supplied digest alone.
         computed_manifest_sha = hash_execution_manifest(manifest)
         if manifest_sha256 != computed_manifest_sha:
             raise PermissionError(
@@ -249,47 +256,81 @@ class DockerIsolatedBackend:
         ):
             raise ValueError("manifest missing script_path, script_sha256, or working_subdir")
 
-        script_file = resolve_safe_path(run_dir, manifest.script_path, field_name="script_path")
-        if not script_file.is_file() or script_file.is_symlink():
-            raise FileNotFoundError(f"experiment script missing or symlink: {manifest.script_path}")
-        if sha256_bytes(script_file.read_bytes()) != manifest.script_sha256:
-            raise ValueError("experiment script SHA-256 does not match manifest.script_sha256")
-
-        dataset_file: Path | None = None
-        mounted_dataset_sha: str | None = None
-        if manifest.run_kind != "synthetic_demo" and (
-            dataset_rel_path is None or expected_dataset_sha256 is None
-        ):
-            raise PermissionError(
-                "execution rejected: real executions require explicit dataset_rel_path and "
-                "expected_dataset_sha256"
-            )
-        if dataset_rel_path is not None:
-            dataset_file = resolve_safe_path(
-                run_dir, dataset_rel_path, field_name="dataset_rel_path"
-            )
-            if not dataset_file.is_file() or dataset_file.is_symlink():
-                raise FileNotFoundError(f"dataset missing or symlink: {dataset_rel_path}")
-            mounted_dataset_sha = sha256_bytes(dataset_file.read_bytes())
-            if expected_dataset_sha256 is not None and (
-                mounted_dataset_sha != expected_dataset_sha256
-            ):
-                raise ValueError("dataset SHA-256 does not match expected_dataset_sha256")
-
+        # 2. For real executions, require approval packet + immutable snapshot + packet hash check.
         if manifest.run_kind != "synthetic_demo":
             if approval_packet is None:
                 raise PermissionError(
                     "execution rejected: real executions require a ScientificApprovalPacket"
                 )
+            computed_packet_sha = hash_scientific_approval_packet(approval_packet)
+            if (
+                not approval.approval_packet_sha256
+                or approval.approval_packet_sha256 != computed_packet_sha
+            ):
+                raise PermissionError(
+                    "execution rejected: approval.approval_packet_sha256 does not match "
+                    "canonical hash of ScientificApprovalPacket (mutated or reused packet)"
+                )
+            if expected_dataset_sha256 is None:
+                raise PermissionError(
+                    "execution rejected: real executions require explicit expected_dataset_sha256"
+                )
+            if input_snapshot is None:
+                raise PermissionError(
+                    "execution rejected: real executions require a verified ExecutionInputSnapshot"
+                )
+            script_file, dataset_file, _snap_script_sha, mounted_dataset_sha = (
+                verify_execution_input_snapshot(
+                    run_dir,
+                    input_snapshot,
+                    manifest=manifest,
+                    expected_dataset_sha256=expected_dataset_sha256,
+                )
+            )
             readiness_errors = approval_packet.validate_execution_readiness(
                 manifest=manifest,
                 computed_manifest_sha256=computed_manifest_sha,
                 mounted_dataset_sha256=mounted_dataset_sha,
+                policy_image_digest=self.policy.image_digest,
             )
+            # Verify structured dataset comparison report bytes when derived dataset differs.
+            approved_exec_ds = (
+                approval_packet.execution_dataset_sha256 or approval_packet.dataset_sha256
+            )
+            if approved_exec_ds != approval_packet.dataset_sha256 and (
+                approval_packet.dataset_comparison_evidence is not None
+            ):
+                readiness_errors.extend(
+                    verify_dataset_comparison_report(
+                        run_dir,
+                        approval_packet.dataset_comparison_evidence,
+                        canonical_dataset_sha256=approval_packet.dataset_sha256,
+                        execution_dataset_sha256=mounted_dataset_sha,
+                    )
+                )
             if readiness_errors:
                 raise PermissionError(
                     "execution rejected by approval packet gate: " + "; ".join(readiness_errors)
                 )
+        else:
+            script_file = resolve_safe_path(run_dir, manifest.script_path, field_name="script_path")
+            if not script_file.is_file() or script_file.is_symlink():
+                raise FileNotFoundError(
+                    f"experiment script missing or symlink: {manifest.script_path}"
+                )
+            if sha256_bytes(script_file.read_bytes()) != manifest.script_sha256:
+                raise ValueError("experiment script SHA-256 does not match manifest.script_sha256")
+            dataset_file = None
+            if dataset_rel_path is not None:
+                dataset_file = resolve_safe_path(
+                    run_dir, dataset_rel_path, field_name="dataset_rel_path"
+                )
+                if not dataset_file.is_file() or dataset_file.is_symlink():
+                    raise FileNotFoundError(f"dataset missing or symlink: {dataset_rel_path}")
+                if expected_dataset_sha256 is not None and (
+                    sha256_bytes(dataset_file.read_bytes()) != expected_dataset_sha256
+                ):
+                    raise ValueError("dataset SHA-256 does not match expected_dataset_sha256")
 
         # Validate every expected output path stays strictly inside artifacts/.
         for rel in manifest.expected_outputs:

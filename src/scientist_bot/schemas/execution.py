@@ -70,6 +70,7 @@ class ApprovalRecord(BaseModel):
     approval_mode: Literal["human", "synthetic_auto_policy"]
     approved_at_utc: str = Field(..., min_length=1)
     manifest_sha256: SHA256Str
+    approval_packet_sha256: SHA256Str | None = None
     rationale: str = Field(..., min_length=1)
     attestation_notice: str = (
         "Human attestation only; not a cryptographic digital signature or verified identity."
@@ -119,11 +120,50 @@ class ScientificApprovalDecision(BaseModel):
         return self
 
 
+class DatasetComparisonEvidence(BaseModel):
+    """Typed, hash-bound evidence linking a canonical dataset to an execution dataset copy."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    canonical_dataset_doi: str = Field(..., min_length=1)
+    canonical_dataset_sha256: SHA256Str
+    execution_dataset_sha256: SHA256Str
+    comparison_report_schema_version: Literal[1] = 1
+    comparison_report_rel_path: str = Field(..., min_length=1)
+    comparison_report_sha256: SHA256Str
+    reference_rows: int = Field(..., ge=0)
+    candidate_rows: int = Field(..., ge=0)
+    comparable_columns: int = Field(..., ge=0)
+    row_mismatches: int = Field(..., ge=0)
+    cell_mismatches: int = Field(..., ge=0)
+    structural_differences: list[str] = Field(default_factory=list)
+    identical_substantive_data: bool
+    source_artifact_locator: str = Field(..., min_length=1)
+    candidate_artifact_locator: str = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def validate_consistency(self) -> DatasetComparisonEvidence:
+        self.comparison_report_rel_path = validate_relative_path(
+            self.comparison_report_rel_path, "comparison_report_rel_path"
+        )
+        if self.identical_substantive_data and (
+            self.row_mismatches != 0
+            or self.cell_mismatches != 0
+            or self.reference_rows != self.candidate_rows
+        ):
+            raise ValueError(
+                "identical_substantive_data=True is inconsistent with non-zero "
+                "row/cell mismatches or differing row counts"
+            )
+        return self
+
+
 class ScientificApprovalPacket(BaseModel):
     """Multi-decision human approval packet (defaults strictly to ``pending``).
 
     NOTE: Records human attestation names and timestamps only — NOT cryptographic
-    digital signatures or independently authenticated identities.
+    digital signatures or independently authenticated identities. Hashes protect
+    record integrity and detect accidental or unauthorized modifications.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -140,7 +180,8 @@ class ScientificApprovalPacket(BaseModel):
     dataset_sha256: SHA256Str
     execution_dataset_sha256: SHA256Str | None = None
     dataset_transformation_note: str | None = None
-    dataset_comparison_evidence: str | None = None
+    dataset_comparison_evidence: DatasetComparisonEvidence | None = None
+    approved_image_digest: str | None = None
     target_sha256: SHA256Str | None = None
     audit_sha256: SHA256Str | None = None
     dataset_audit_sha256: SHA256Str | None = None
@@ -188,6 +229,7 @@ class ScientificApprovalPacket(BaseModel):
         manifest: ExecutionManifest,
         computed_manifest_sha256: str,
         mounted_dataset_sha256: str | None = None,
+        policy_image_digest: str | None = None,
     ) -> list[str]:
         """Compare immutable values across packet, manifest, canonical hash, and dataset bytes."""
         errors: list[str] = []
@@ -271,12 +313,50 @@ class ScientificApprovalPacket(BaseModel):
                     "derived execution dataset differs from canonical dataset_sha256 but "
                     "dataset_transformation_note is missing"
                 )
-            if not (self.dataset_comparison_evidence and self.dataset_comparison_evidence.strip()):
+            if self.dataset_comparison_evidence is None:
                 errors.append(
                     "derived execution dataset differs from canonical dataset_sha256 but "
-                    "dataset_comparison_evidence is missing"
+                    "structured dataset_comparison_evidence is missing"
                 )
+            else:
+                ev = self.dataset_comparison_evidence
+                if ev.canonical_dataset_doi != self.dataset_doi:
+                    errors.append(
+                        "dataset_comparison_evidence canonical_dataset_doi does not match "
+                        "packet.dataset_doi"
+                    )
+                if ev.canonical_dataset_sha256 != self.dataset_sha256:
+                    errors.append(
+                        "dataset_comparison_evidence canonical_dataset_sha256 does not match "
+                        "packet.dataset_sha256"
+                    )
+                if ev.execution_dataset_sha256 != approved_exec_ds:
+                    errors.append(
+                        "dataset_comparison_evidence execution_dataset_sha256 does not match "
+                        "approved execution dataset SHA-256"
+                    )
+                if not ev.identical_substantive_data:
+                    errors.append(
+                        "dataset_comparison_evidence reports identical_substantive_data=False"
+                    )
+        if policy_image_digest is not None and (
+            not self.approved_image_digest or self.approved_image_digest != policy_image_digest
+        ):
+            errors.append(
+                f"packet approved_image_digest ({self.approved_image_digest!r}) does not match "
+                f"pinned policy image digest ({policy_image_digest!r})"
+            )
         return errors
+
+
+def hash_scientific_approval_packet(packet: ScientificApprovalPacket) -> str:
+    """Return canonical SHA-256 digest over all approval-relevant packet fields.
+
+    Strict acyclic chain: ``ExecutionManifest`` -> ``manifest_sha256`` ->
+    ``ScientificApprovalPacket`` -> ``approval_packet_sha256`` -> ``ApprovalRecord``.
+    There is no self-referential packet-hash field inside the hashed bytes.
+    """
+    return sha256_canonical_json(packet.model_dump())
 
 
 class ExecutionManifest(BaseModel):

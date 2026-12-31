@@ -29,9 +29,9 @@
 | Env scrubbing | `env={}` to subprocess; only `HOME=/tmp` & `R_LIBS_USER` inside | Zero host secrets, tokens, or API keys forwarded |
 | No Docker socket | Never mounted | Prevents container breakout to host daemon |
 | No arbitrary flags | `extra_docker_flags` rejected; args starting with `-` rejected | Eliminates flag injection |
-| Approval & hash gate | Recomputed `hash_execution_manifest(manifest)`, `approval.run_id`/`run_kind`, 3/3 `ScientificApprovalPacket`, `target_frozen=True`, empty `unresolved_blockers`, immutable DOI/commit/hash & mounted dataset byte binding | Blocks unapproved, stale, cross-run, or substituted-input runs |
+| Approval & hash gate | Acyclic 13-point chain: `hash_execution_manifest`, `hash_scientific_approval_packet`, `approval_packet_sha256`, `approved_image_digest`, 3/3 decisions, `target_frozen=True`, zero blockers, structured `DatasetComparisonReport` verification, and single-write read-only `ExecutionInputSnapshot` mounted `:ro` | Blocks stale packets, substituted datasets, altered snapshots, and mismatched manifests |
 
-> **Human-attestation limit:** Approval records capture approver names and UTC timestamps as human attestations only, **not** cryptographic digital signatures or verified identities.
+> **Integrity & permission limits:** Hashes detect accidental or unauthorized changes to records; they are **not** cryptographic signatures or authenticated human identities. Snapshot permissions (`0o400`/`0o500`) prevent accidental writes only — they do not defend against a privileged host attacker or same-user `chmod`.
 
 ## 4. macOS Docker Desktop Isolation Limitations (Honest Risk Statement)
 - Docker Desktop on macOS runs containers inside a **shared Linux VM** (Apple Virtualization framework / Hypervisor); all containers share that VM kernel and are **not** equivalent to hardware-virtualized microVMs (e.g., Firecracker/Kata).

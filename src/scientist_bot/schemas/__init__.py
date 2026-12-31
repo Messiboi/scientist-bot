@@ -27,6 +27,7 @@ from .evidence import (
 )
 from .execution import (
     ApprovalRecord,
+    DatasetComparisonEvidence,
     DecisionStatus,
     ExecutionManifest,
     ExecutionResult,
@@ -35,6 +36,7 @@ from .execution import (
     ScientificApprovalDecision,
     ScientificApprovalPacket,
     hash_execution_manifest,
+    hash_scientific_approval_packet,
 )
 from .knowledge_graph import (
     EpistemicCategory,
@@ -123,6 +125,7 @@ __all__ = [
     "ColumnProfile",
     "ConfigurationAudit",
     "DatasetAuditReport",
+    "DatasetComparisonEvidence",
     "DatasetComparisonReport",
     "DatasetLicenseAudit",
     "DatasetLicenseMetadata",
@@ -203,5 +206,6 @@ __all__ = [
     "ToolStatus",
     "ValueKind",
     "hash_execution_manifest",
+    "hash_scientific_approval_packet",
     "validate_sha256",
 ]

@@ -3,6 +3,23 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.2: Packet Hashing, Comparison Evidence & Snapshots
+
+### Added / Hardened
+- Implemented acyclic `hash_scientific_approval_packet(packet)` and bound
+  `approval_packet_sha256` on `ApprovalRecord` + `approved_image_digest` on
+  `ScientificApprovalPacket`.
+- Replaced free-form `dataset_comparison_evidence` string with typed,
+  hash-bound `DatasetComparisonEvidence` and disk-verifying
+  `verify_dataset_comparison_report()` (`src/scientist_bot/core/input_snapshot.py`).
+- Added single-write read-only `ExecutionInputSnapshot` preparation &
+  pre-launch re-verification (`prepare_execution_input_snapshot`,
+  `verify_execution_input_snapshot`), refusing symlinks and overwrites.
+- Updated `DockerIsolatedBackend.execute()` to enforce the full 13-point
+  approval/hash/comparison/snapshot/image-digest chain before invoking Docker.
+- Added adversarial regression tests proving every rejection leaves the mocked
+  Docker runner uninvoked.
+
 ## [Unreleased] — Milestone 4D.1: Authorization Binding & Evaluation Hardening
 
 ### Changed / Hardened
