@@ -1,0 +1,39 @@
+# Scientific Verification Model
+
+A core design rule of Scientist Bot is:
+
+> **The LLM is never the sole authority for whether a scientific result is reproduced.**
+
+## Verification Layers in v0.1.0
+
+1. **Schema integrity (Pydantic v2, `extra="forbid"`):**
+   Every stage artifact (`target.json`, `configuration_audit.json`,
+   `dataset_license_audit.json`, `execution_manifest.json`,
+   `approval_record.json`, `execution_result.json`,
+   `independent_evaluation.json`, `provenance.json`, `final_report.json`) must
+   conform to a strict schema with no undocumented extra fields.
+2. **Evidence grounding:**
+   Paper claims must carry verbatim quotes and locators (`verify_text_evidence`);
+   code claims must reference safe relative paths and verifiable snippets inside
+   the repository (`verify_code_evidence`).
+3. **Cryptographic hash chain (SHA-256):**
+   - `configuration_audit.target_sha256` binds to `target.json`.
+   - `execution_manifest.{target,audit,dataset_audit}_sha256` bind upstream
+     contracts into a frozen execution spec.
+   - `approval_record.manifest_sha256` binds approval to the exact frozen spec.
+   - `execution_result.manifest_sha256` binds execution output to that spec.
+   - `provenance.json` records SHA-256 digests and byte sizes for every core
+     input and output artifact.
+4. **Independent metric calculation:**
+   The evaluator (`scientist_bot.verification.evaluator`) ignores the runner's
+   summary metric and recomputes RMSE, MAE, and R² directly from raw input CSV
+   ground truth and predicted rows. If the runner's self-reported metric differs
+   from the independent recomputation beyond `1e-9`, the verdict is downgraded to
+   `needs_review`.
+5. **Anti-substitution report validation:**
+   `validate_run_directory` checks that `final_report.json` cannot alter the
+   selected experiment, metric name, frozen target value, execution status, or
+   verdict emitted by the independent evaluator.
+6. **Synthetic disclosure enforcement:**
+   Synthetic runs must set `is_synthetic=True` and include `"synthetic"` in the
+   final report disclaimer.

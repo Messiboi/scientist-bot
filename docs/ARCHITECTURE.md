@@ -1,0 +1,67 @@
+# Architecture
+
+Scientist Bot is built around a **deterministic, model-independent core**. Language
+models may later assist with extraction and reasoning, but schemas, hashes,
+approval gates, and independent metric calculators remain the authoritative
+verification layer.
+
+## Pipeline Lifecycle
+
+```text
+created
+  -> paper_ingested
+  -> target_frozen          (TargetContract + verified quotes + SHA-256)
+  -> repo_inspected         (static read-only inventory, never executes code)
+  -> config_audited         (ConfigurationAudit linked to target_sha256)
+  -> dataset_audited        (DatasetLicenseAudit linked to dataset_sha256)
+  -> plan_ready
+  -> awaiting_approval      (ExecutionManifest frozen + SHA-256)
+  -> approved               (ApprovalRecord; human required for real runs)
+  -> executing              (ExecutionBackend, scrubbed env, timeout, no shell)
+  -> executed               (ExecutionResult + redacted executor log)
+  -> verified               (IndependentEvaluation recomputed from raw outputs)
+  -> reported               (FinalReport JSON/MD + complete ProvenanceLedger)
+```
+
+Any stage may transition to `blocked` or `failed`, and failures are persisted
+rather than silently swallowed.
+
+## Package Layout
+
+| Module | Responsibility | Status (v0.1.0) |
+| --- | --- | --- |
+| `scientist_bot.core.security` | Path-traversal, Windows drive, symlink escape, run-ID validation, secret redaction | Implemented & tested |
+| `scientist_bot.core.hashing` | SHA-256 for bytes, files, canonical JSON | Implemented & tested |
+| `scientist_bot.core.state_machine` | Sequential, approval-gated lifecycle state machine | Implemented & tested |
+| `scientist_bot.core.run_store` | Persistent per-run directory storage (`~/.scientist-bot/runs`) | Implemented & tested |
+| `scientist_bot.schemas.*` | Strict Pydantic v2 contracts (`extra="forbid"`) | Implemented & tested |
+| `scientist_bot.adapters.model_provider` | Vendor-neutral `ModelProvider` protocol + offline stub | Interface + stub |
+| `scientist_bot.adapters.paper_parser` | `PaperParser` protocol + plain-text/Markdown parser | Interface + text stub |
+| `scientist_bot.adapters.literature` | `LiteratureRetriever` protocol (future PaperQA) | Interface + stub |
+| `scientist_bot.adapters.repo_inspector` | `RepoInspector` protocol + `StaticSafeRepoInspector` | Implemented |
+| `scientist_bot.adapters.execution_backend` | `LocalControlledBackend` + `AxonOSNvidiaBackendStub` | Local implemented; GPU stubbed |
+| `scientist_bot.verification.validators` | Deterministic cross-artifact, hash-chain, and provenance checks | Implemented & tested |
+| `scientist_bot.verification.evaluator` | Independent OLS RMSE/MAE/R² recomputation & comparison | Implemented & tested |
+| `scientist_bot.workflows.approval` | `HumanApprovalManager` (mandatory gate for real runs) | Implemented & tested |
+| `scientist_bot.workflows.benchmark` | Objective benchmark case/result contracts | Contracts only |
+| `scientist_bot.workflows.base` | Extensible `DomainWorkflowPack` protocol & registry | Contracts + registry |
+| `scientist_bot.workflows.reporter` | Transparent Markdown final report renderer | Implemented & tested |
+| `scientist_bot.workflows.synthetic_demo` | End-to-end deterministic SYNTHETIC OLS demo | Implemented & tested |
+
+## Execution Separation (Local vs. Future AxonOS NVIDIA)
+
+- **v0.1 local-first backend (`local_controlled`):** executes only approved
+  local Python scripts with `shell=False`, scrubbed environment variables,
+  explicit timeout, and output existence checks.
+- **Planned container backend (`docker_isolated`):** hardened Docker execution
+  with non-root user, read-only rootfs, dropped capabilities, network disabled
+  by default, and strict resource caps. Not yet implemented.
+- **Planned remote GPU backend (`axonos_nvidia_stub`):** intentionally raises
+  `NotImplementedError` in v0.1. It will be implemented and tested only after
+  local validation and explicit human approval.
+
+## Multi-Agent Frameworks
+
+Scientist Bot intentionally avoids introducing heavy multi-agent frameworks
+(e.g., LangGraph, Claude Agent SDK) in the core package. Deterministic Python
+orchestration keeps runs inspectable, testable, cheap, and vendor-neutral.

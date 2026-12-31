@@ -1,0 +1,22 @@
+Scientist Bot
+Copyright 2026 Pranay Patil (Messiboi)
+
+This product includes software and design patterns adapted from third parties.
+See THIRD_PARTY_NOTICES.md for full attribution, upstream commit SHAs,
+licenses, and summaries of modifications.
+
+-------------------------------------------------------------------------------
+Adapted component: AMD-AGI/Repo2Reproduce
+-------------------------------------------------------------------------------
+Repo2Reproduce
+Copyright 2026 Advanced Micro Devices, Inc.
+Source: https://github.com/AMD-AGI/Repo2Reproduce
+Commit: 6b767860b6fec56398142dea9458b6548294b2c8
+License: Apache License, Version 2.0
+
+Selected scientific contract schemas and deterministic validation patterns in
+src/scientist_bot/schemas/ and src/scientist_bot/verification/validators.py were
+adapted from Repo2Reproduce and modified to remove Claude SDK, AMD ROCm, and
+mandatory Docker execution dependencies, and to add synthetic labeling,
+dataset/licence auditing, human approval gates, provenance ledgers, and
+independent metric evaluation.
