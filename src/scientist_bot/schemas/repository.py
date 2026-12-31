@@ -176,6 +176,8 @@ class ReconciliationItem(BaseModel):
     code_evidence_state: EvidenceState | None = None
     finding: ScientificFinding
     resolution_status: Literal["resolved", "needs_review", "unresolved"]
+    paper_evidence_verified: bool = False
+    paper_evidence_issues: list[str] = Field(default_factory=list)
     explanation: str = Field(..., min_length=1)
     notes: str = ""
 
@@ -191,9 +193,13 @@ class ReconciliationReport(BaseModel):
     repository_url: str = Field(..., min_length=1)
     repository_commit: str = Field(..., min_length=1)
     overall_status: Literal["reconciled", "conflicts_detected", "needs_review", "incomplete"]
+    paper_verified_count: int = Field(default=0, ge=0)
+    paper_unverified_count: int = Field(default=0, ge=0)
     direction_a_total: int = Field(..., ge=0)
     direction_a_matched: int = Field(..., ge=0)
+    direction_a_candidate_matches: int = Field(default=0, ge=0)
     direction_b_undocumented: int = Field(..., ge=0)
+    code_state_counts: dict[str, int] = Field(default_factory=dict)
     summary_counts: dict[str, int] = Field(default_factory=dict)
     items: list[ReconciliationItem] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)

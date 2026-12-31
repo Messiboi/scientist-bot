@@ -3,6 +3,26 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 3.1: Evidence Trust Boundaries & Git Tests
+
+### Changed / Fixed
+- `reconcile_paper_and_repo()` now requires and independently verifies every
+  requirement against a parsed `StructuredPaper` (`source_sha256`, verbatim
+  quote via `verify_quote_in_structured_paper`, and locator match). Caller
+  `verified: true` flags are ignored, and synthetic papers are rejected for
+  real-reproduction targets.
+- Unverified paper requirements are never counted as verified matches and never
+  produce `match` or `published_claim`/`supports` KG nodes.
+- Only `confirmed_consumed` literals with verified paper evidence and no
+  cross-file conflicts qualify as `resolved`; `declared` and `referenced`
+  settings remain `needs_review`.
+- CLI `audit-config` now accepts `--paper` (or auto-loads
+  `<run_dir>/paper/structured_paper.json`) and performs verification itself.
+- Added private `_acquire_from_remote(..., allow_local_protocol=...)` test seam
+  and real offline bare-Git fixture tests verifying pinned commits, no-checkout
+  snapshots, disabled hooks, symlink/submodule skipping, LFS pointer detection,
+  and file-count/size limits while keeping public `acquire()` HTTPS-GitHub-only.
+
 ## [Unreleased] — Milestone 3: Repository Intelligence & Reconciliation
 
 ### Added

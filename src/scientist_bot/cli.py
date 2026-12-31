@@ -27,6 +27,7 @@ from scientist_bot.core.hashing import sha256_file
 from scientist_bot.core.run_store import RunStore
 from scientist_bot.core.security import PathValidationError
 from scientist_bot.schemas.evidence import TargetContract
+from scientist_bot.schemas.paper import StructuredPaper
 from scientist_bot.schemas.repository import ReconciliationReport, RepositoryIntelligenceReport
 from scientist_bot.verification.validators import validate_run_directory
 from scientist_bot.workflows.synthetic_demo import SYNTHETIC_DISCLAIMER, run_synthetic_demo
@@ -130,6 +131,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     audit_parser.add_argument("run_id", help="Run ID created by inspect-repo.")
     audit_parser.add_argument("--target", type=Path, required=True, help="Path to target.json.")
+    audit_parser.add_argument(
+        "--paper",
+        type=Path,
+        default=None,
+        help=(
+            "Optional path to parsed StructuredPaper JSON (defaults to "
+            "<run_dir>/paper/structured_paper.json if present)."
+        ),
+    )
     audit_parser.add_argument("--json", action="store_true", help="Emit JSON summary.")
 
     inspect_cfg_parser = subparsers.add_parser(
@@ -406,6 +416,29 @@ def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
         target_sha = sha256_file(args.target)
         store.write_bytes(args.run_id, "target.json", args.target.read_bytes())
 
+        paper_path: Path | None = args.paper
+        if paper_path is not None and not paper_path.is_file():
+            print(f"ERROR: paper artifact not found: {paper_path}", file=sys.stderr)
+            return 2
+        if paper_path is None:
+            default_paper_path = run_dir / "paper" / "structured_paper.json"
+            if default_paper_path.is_file():
+                paper_path = default_paper_path
+
+        structured_paper: StructuredPaper | None = None
+        if paper_path is not None:
+            structured_paper = StructuredPaper.model_validate(
+                json.loads(paper_path.read_text(encoding="utf-8"))
+            )
+            if target.run_kind != "synthetic_demo" and structured_paper.metadata.is_synthetic:
+                print(
+                    "ERROR: synthetic StructuredPaper artifact cannot be used for a "
+                    f"{target.run_kind!r} target.",
+                    file=sys.stderr,
+                )
+                return 2
+            store.write_bytes(args.run_id, "paper/structured_paper.json", paper_path.read_bytes())
+
         repo_report = RepositoryIntelligenceReport.model_validate(
             json.loads(intel_path.read_text(encoding="utf-8"))
         )
@@ -414,6 +447,7 @@ def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
             target=target,
             target_sha256=target_sha,
             repo_report=repo_report,
+            paper=structured_paper,
         )
         kg = build_reconciliation_knowledge_graph(
             graph_id=f"kg-{args.run_id}",
@@ -436,10 +470,15 @@ def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
         print(f"Overall Status: {recon.overall_status}")
         print(f"Commit:         {recon.repository_commit}")
         print(
+            f"Paper Evidence: {recon.paper_verified_count} verified, "
+            f"{recon.paper_unverified_count} unverified"
+        )
+        print(
             f"Direction A:    {recon.direction_a_matched}/{recon.direction_a_total} "
-            "requirements matched"
+            f"verified+consumed matches ({recon.direction_a_candidate_matches} candidate)"
         )
         print(f"Direction B:    {recon.direction_b_undocumented} undocumented repo settings")
+        print(f"Code States:    {recon.code_state_counts}")
         print(f"Summary:        {recon.summary_counts}")
     return 0
 

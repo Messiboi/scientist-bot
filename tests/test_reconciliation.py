@@ -9,7 +9,7 @@ from scientist_bot.analysis.repo_intelligence import analyze_repository_director
 from scientist_bot.cli import main
 from scientist_bot.schemas.knowledge_graph import KnowledgeGraph
 from scientist_bot.workflows.reconciliation_demo import (
-    create_synthetic_paper_and_repo_fixture,
+    create_synthetic_paper_and_repo_fixture_with_paper,
     run_synthetic_reconciliation_pair,
 )
 
@@ -44,14 +44,22 @@ def test_synthetic_reconciliation_pair_and_untrusted_code_safety(tmp_path: Path)
     assert any(m.name == "compute_rmse" for m in repo_report.metric_definitions)
     assert len(repo_report.entrypoint_candidates) >= 1
 
-    # Reconciliation finding checks.
+    # Reconciliation finding checks (hardened Milestone 3.1 semantics).
     by_name = {item.setting_name: item for item in recon.items}
+    assert recon.paper_verified_count == 4
+    assert recon.paper_unverified_count == 0
+    assert by_name["learning_rate"].paper_evidence_verified is True
     assert by_name["learning_rate"].finding == "match"
+    # Static literal match alone is NOT resolved because consumption is not confirmed.
+    assert by_name["learning_rate"].resolution_status == "needs_review"
+    assert recon.direction_a_matched == 0
+    assert recon.direction_a_candidate_matches >= 1
     assert by_name["batch_size"].finding == "conflict_detected"
     assert by_name["batch_size"].resolution_status == "needs_review"
     assert by_name["dropout"].finding == "paper_not_implemented"
     assert by_name["dropout"].resolution_status == "unresolved"
     assert by_name["weight_decay"].finding == "paper_missing"
+    assert by_name["weight_decay"].resolution_status == "needs_review"
     assert by_name["rmse"].finding == "paper_partially_implemented"
     assert by_name["rmse"].resolution_status == "needs_review"
     assert recon.overall_status == "conflicts_detected"
@@ -86,9 +94,11 @@ def test_cli_audit_config_inspect_config_and_audit_report(tmp_path: Path, capsys
     runs_dir = tmp_path / "runs"
     run_dir = runs_dir / "cli-recon-1"
     repo_dir = run_dir / "workspace" / "repo"
-    target = create_synthetic_paper_and_repo_fixture(repo_dir)
+    target, syn_paper = create_synthetic_paper_and_repo_fixture_with_paper(repo_dir)
     target_path = tmp_path / "target.json"
     target_path.write_text(json.dumps(target.model_dump(), indent=2), encoding="utf-8")
+    paper_path = tmp_path / "structured_paper.json"
+    paper_path.write_text(json.dumps(syn_paper.model_dump(), indent=2), encoding="utf-8")
 
     intel = analyze_repository_directory(
         repo_dir,
@@ -108,6 +118,8 @@ def test_cli_audit_config_inspect_config_and_audit_report(tmp_path: Path, capsys
             "cli-recon-1",
             "--target",
             str(target_path),
+            "--paper",
+            str(paper_path),
             "--json",
         ]
     )

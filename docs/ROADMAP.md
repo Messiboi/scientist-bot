@@ -39,7 +39,16 @@ implemented and verified with automated tests.
 - Security/architecture docs: `docs/REPOSITORY_INTELLIGENCE.md`,
   `docs/CONFIGURATION_RECONCILIATION.md`, `docs/UNTRUSTED_REPOSITORY_SECURITY.md`.
 
-## Milestone 4 — Model-Independent Reasoning Adapters (Next)
+## Milestone 3.1 — Evidence Trust Boundaries & Offline Git Tests (Complete)
+- Enforced independent `StructuredPaper` verification (`source_sha256`, verbatim
+  quote, locator match) ignoring caller-supplied `verified: true` flags, and
+  blocking synthetic papers on real-reproduction targets.
+- Enforced strict `declared` / `referenced` / `confirmed_consumed` resolution
+  semantics so static declarations/references remain `needs_review`.
+- Added offline local bare-Git repository fixture tests exercising
+  `GitHubRepoAcquirer`'s internal no-checkout acquisition path safely.
+
+## Milestone 4 — Select & Audit Case A Paper (Next)
 - Plug in vendor-neutral `ModelProvider` implementations (local Ollama/vLLM,
   optional commercial APIs) strictly behind typed schemas and deterministic gates.
 

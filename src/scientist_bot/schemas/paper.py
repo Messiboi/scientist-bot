@@ -67,6 +67,7 @@ class PaperParseMetadata(BaseModel):
     character_count: int = Field(..., ge=0)
     extracted_at_utc: str = Field(..., min_length=1)
     is_complete: bool
+    is_synthetic: bool = False
     warnings: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
 

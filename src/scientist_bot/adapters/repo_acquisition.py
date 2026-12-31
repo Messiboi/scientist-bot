@@ -140,7 +140,8 @@ def _safe_git_env() -> dict[str, str]:
     return env
 
 
-def _git_safe_flags() -> list[str]:
+def _git_safe_flags(*, allow_local_protocol: bool = False) -> list[str]:
+    file_protocol = "always" if allow_local_protocol else "never"
     return [
         "-c",
         "core.hooksPath=/dev/null",
@@ -149,7 +150,7 @@ def _git_safe_flags() -> list[str]:
         "-c",
         "core.symlinks=false",
         "-c",
-        "protocol.file.allow=never",
+        f"protocol.file.allow={file_protocol}",
         "-c",
         "filter.lfs.smudge=",
         "-c",
@@ -165,8 +166,9 @@ def _run_git(
     cwd: Path | None = None,
     timeout: int = 120,
     text: bool = True,
+    allow_local_protocol: bool = False,
 ) -> subprocess.CompletedProcess[Any]:
-    cmd = ["git", *_git_safe_flags(), *args]
+    cmd = ["git", *_git_safe_flags(allow_local_protocol=allow_local_protocol), *args]
     try:
         proc = subprocess.run(  # noqa: S603
             cmd,
@@ -226,8 +228,38 @@ class GitHubRepoAcquirer:
         ref: str | None = None,
         commit: str | None = None,
     ) -> RepoAcquisitionRecord:
-        """Acquire a no-checkout snapshot into ``destination_dir`` without executing repo code."""
+        """Acquire a no-checkout snapshot of a public GitHub HTTPS repo (zero execution)."""
         normalized_url, owner, repo = validate_github_repo_url(repo_url)
+        return self._acquire_from_remote(
+            remote_url=normalized_url,
+            display_url=normalized_url,
+            owner=owner,
+            repo=repo,
+            destination_dir=destination_dir,
+            ref=ref,
+            commit=commit,
+            allow_local_protocol=False,
+        )
+
+    def _acquire_from_remote(
+        self,
+        *,
+        remote_url: str,
+        display_url: str,
+        owner: str | None,
+        repo: str | None,
+        destination_dir: Path,
+        ref: str | None = None,
+        commit: str | None = None,
+        allow_local_protocol: bool = False,
+    ) -> RepoAcquisitionRecord:
+        """Internal no-checkout acquisition engine.
+
+        Production callers MUST go through ``acquire()``, which enforces the strict
+        ``https://github.com/<owner>/<repo>`` allowlist and ``protocol.file.allow=never``.
+        The ``allow_local_protocol`` flag exists solely for offline unit tests against
+        temporary local bare Git repositories.
+        """
         if ref is not None and commit is not None:
             raise RepositoryAcquisitionError("specify either --ref or --commit, not both")
 
@@ -248,11 +280,16 @@ class GitHubRepoAcquirer:
 
         with tempfile.TemporaryDirectory(prefix="scientist-bot-git-") as tmp_git:
             bare_dir = Path(tmp_git) / "repo.git"
-            _run_git(["init", "--bare", str(bare_dir)], timeout=self.limits.timeout_seconds)
             _run_git(
-                ["remote", "add", "origin", "--", normalized_url],
+                ["init", "--bare", str(bare_dir)],
+                timeout=self.limits.timeout_seconds,
+                allow_local_protocol=allow_local_protocol,
+            )
+            _run_git(
+                ["remote", "add", "origin", "--", remote_url],
                 cwd=bare_dir,
                 timeout=self.limits.timeout_seconds,
+                allow_local_protocol=allow_local_protocol,
             )
 
             fetch_target = validated_commit or validated_ref or "HEAD"
@@ -269,12 +306,14 @@ class GitHubRepoAcquirer:
                 ],
                 cwd=bare_dir,
                 timeout=self.limits.timeout_seconds,
+                allow_local_protocol=allow_local_protocol,
             )
 
             rev_proc = _run_git(
                 ["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
                 cwd=bare_dir,
                 timeout=self.limits.timeout_seconds,
+                allow_local_protocol=allow_local_protocol,
             )
             resolved_commit = validate_commit_sha(rev_proc.stdout.strip())
 
@@ -288,6 +327,7 @@ class GitHubRepoAcquirer:
                 cwd=bare_dir,
                 timeout=self.limits.timeout_seconds,
                 text=False,
+                allow_local_protocol=allow_local_protocol,
             )
             entries = _parse_ls_tree_entries(tree_proc.stdout)
 
@@ -325,6 +365,7 @@ class GitHubRepoAcquirer:
                     cwd=bare_dir,
                     timeout=self.limits.timeout_seconds,
                     text=False,
+                    allow_local_protocol=allow_local_protocol,
                 )
                 content = blob_proc.stdout
                 if len(content) > self.limits.max_file_bytes:
@@ -353,13 +394,15 @@ class GitHubRepoAcquirer:
             )
 
         return RepoAcquisitionRecord(
-            repository_url=normalized_url,
+            repository_url=display_url,
             repository_owner=owner,
             repository_name=repo,
             requested_ref=validated_ref,
             requested_commit=validated_commit,
             resolved_commit=resolved_commit,
-            acquisition_method="git_https_no_checkout",
+            acquisition_method=(
+                "local_fixture_readonly" if allow_local_protocol else "git_https_no_checkout"
+            ),
             acquired_at_utc=datetime.now(timezone.utc).isoformat(),
             file_count=materialized,
             total_bytes=total_bytes,

@@ -4,7 +4,25 @@ A core design rule of Scientist Bot is:
 
 > **The LLM is never the sole authority for whether a scientific result is reproduced.**
 
-## Verification Layers in v0.1.0
+## Six Separate Evidence Levels (Never Conflated)
+
+1. **Paper evidence verified against a parsed source:** `source_sha256` matches
+   the parsed `StructuredPaper`, verbatim quote matches inside the source, and
+   the locator agrees with the matched page/element/bbox location. Caller-supplied
+   `verified: true` flags are ignored.
+2. **Static repository declarations (`declared`):** value exists in a source or
+   config declaration; consumption is NOT proven (`needs_review`).
+3. **Static references (`referenced`):** static AST found a reference to the
+   name/attribute; runtime consumption is NOT proven (`needs_review`).
+4. **Proven consumption (`confirmed_consumed`):** explicit evidence demonstrates
+   the setting reaches the executed experiment path (only this state may qualify
+   as `resolved` in reconciliation).
+5. **Runtime execution:** recorded in `execution_result.json` and executor logs.
+6. **Independently evaluated experimental results:** recomputed from raw inputs
+   and saved output artifacts (`independent_evaluation.json`), never trusted
+   from an LLM or runner self-report.
+
+## Verification Layers
 
 1. **Schema integrity (Pydantic v2, `extra="forbid"`):**
    Every stage artifact (`target.json`, `configuration_audit.json`,

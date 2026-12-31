@@ -31,8 +31,11 @@ LLM is never the sole authority on whether a result is correct.
   Jupyter notebook parsing — **never executes untrusted repository code**.
 - **Bidirectional configuration reconciliation:** compares frozen paper
   `TargetContract` against static repository findings (Direction A: paper → code;
-  Direction B: code → paper) emitting `configuration_audit.json`,
-  `reconciliation_report.json`, and `knowledge_graph.json`.
+  Direction B: code → paper) with **independent `StructuredPaper` verification**
+  (caller-supplied `verified: true` flags are ignored) and strict
+  `declared` / `referenced` / `confirmed_consumed` resolution semantics,
+  emitting `configuration_audit.json`, `reconciliation_report.json`, and
+  `knowledge_graph.json`.
 - **Local, zero-cost PDF parsing (`OpenDataLoaderPaperParser`):** optional
   extra (`pip install -e ".[pdf-opendataloader]"`) powered by OpenDataLoader PDF
   (`Apache-2.0`, zero Python deps, Java 11+, strictly offline `hybrid=None`).

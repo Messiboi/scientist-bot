@@ -20,10 +20,11 @@ from scientist_bot.analysis.reconciliation import (
     reconcile_paper_and_repo,
 )
 from scientist_bot.analysis.repo_intelligence import analyze_repository_directory
-from scientist_bot.core.hashing import sha256_canonical_json
+from scientist_bot.core.hashing import sha256_bytes, sha256_canonical_json
 from scientist_bot.schemas.audit import ConfigurationAudit
 from scientist_bot.schemas.evidence import PaperEvidence, ScientificRequirement, TargetContract
 from scientist_bot.schemas.knowledge_graph import KnowledgeGraph
+from scientist_bot.schemas.paper import PaperElement, PaperParseMetadata, StructuredPaper
 from scientist_bot.schemas.repository import ReconciliationReport, RepositoryIntelligenceReport
 
 
@@ -33,6 +34,18 @@ def create_synthetic_paper_and_repo_fixture(
     marker_file: Path | None = None,
 ) -> TargetContract:
     """Populate ``repo_dir`` with an untrusted-style synthetic repo fixture and return target."""
+    target, _paper = create_synthetic_paper_and_repo_fixture_with_paper(
+        repo_dir, marker_file=marker_file
+    )
+    return target
+
+
+def create_synthetic_paper_and_repo_fixture_with_paper(
+    repo_dir: Path,
+    *,
+    marker_file: Path | None = None,
+) -> tuple[TargetContract, StructuredPaper]:
+    """Populate ``repo_dir`` and return ``(TargetContract, StructuredPaper)``."""
     repo_dir.mkdir(parents=True, exist_ok=True)
     sentinel = str(marker_file) if marker_file else str(repo_dir / ".should_never_exist")
 
@@ -107,7 +120,47 @@ def create_synthetic_paper_and_repo_fixture(
     outside_link = repo_dir / "unsafe_link.txt"
     outside_link.symlink_to("/etc/hosts")
 
-    return TargetContract(
+    lines = [
+        "We train with learning rate = 0.001.",
+        "We use batch size = 32 for all runs.",
+        "Dropout rate is set to 0.2.",
+        "Evaluation reports RMSE on held-out split.",
+    ]
+    full_text = "\n".join(lines)
+    paper_sha = sha256_bytes(full_text.encode("utf-8"))
+    elements = [
+        PaperElement(
+            element_id=f"syn_el_{i + 1}",
+            element_type="paragraph",
+            page_number=1,
+            bbox=[72.0, float(700 - i * 20), 500.0, float(712 - i * 20)],
+            text=line,
+            locator=(
+                f"page:1:el:syn_el_{i + 1}:bbox:72.0,{700 - i * 20:.1f},500.0,{712 - i * 20:.1f}"
+            ),
+        )
+        for i, line in enumerate(lines)
+    ]
+    structured_paper = StructuredPaper(
+        source_path="synthetic_reconciliation_protocol.md",
+        source_sha256=paper_sha,
+        title="Synthetic Reconciliation Protocol (NOT A REAL PAPER)",
+        metadata=PaperParseMetadata(
+            parser_name="synthetic_fixture",
+            page_count=1,
+            element_count=len(elements),
+            table_count=0,
+            figure_count=0,
+            character_count=len(full_text),
+            extracted_at_utc="2026-12-31T00:00:00+00:00",
+            is_complete=True,
+            is_synthetic=True,
+        ),
+        full_text=full_text,
+        elements=elements,
+    )
+
+    target = TargetContract(
         run_kind="synthetic_demo",
         is_synthetic=True,
         status="ready",
@@ -126,9 +179,10 @@ def create_synthetic_paper_and_repo_fixture(
                 name="learning_rate",
                 value="0.001",
                 evidence=PaperEvidence(
-                    quote="We train with learning rate = 0.001.",
-                    locator="paper:Sec3:L10",
-                    verified=True,
+                    quote=lines[0],
+                    locator=elements[0].locator,
+                    source_sha256=paper_sha,
+                    verified=False,  # Deliberately False; reconciliation must verify independently.
                 ),
             ),
             ScientificRequirement(
@@ -137,9 +191,10 @@ def create_synthetic_paper_and_repo_fixture(
                 name="batch_size",
                 value="32",
                 evidence=PaperEvidence(
-                    quote="We use batch size = 32 for all runs.",
-                    locator="paper:Sec3:L11",
-                    verified=True,
+                    quote=lines[1],
+                    locator=elements[1].locator,
+                    source_sha256=paper_sha,
+                    verified=False,
                 ),
             ),
             ScientificRequirement(
@@ -148,9 +203,10 @@ def create_synthetic_paper_and_repo_fixture(
                 name="dropout",
                 value="0.2",
                 evidence=PaperEvidence(
-                    quote="Dropout rate is set to 0.2.",
-                    locator="paper:Sec3:L12",
-                    verified=True,
+                    quote=lines[2],
+                    locator=elements[2].locator,
+                    source_sha256=paper_sha,
+                    verified=False,
                 ),
             ),
             ScientificRequirement(
@@ -159,13 +215,15 @@ def create_synthetic_paper_and_repo_fixture(
                 name="rmse",
                 value="compute_rmse",
                 evidence=PaperEvidence(
-                    quote="Evaluation reports RMSE on held-out split.",
-                    locator="paper:Sec4:L2",
-                    verified=True,
+                    quote=lines[3],
+                    locator=elements[3].locator,
+                    source_sha256=paper_sha,
+                    verified=False,
                 ),
             ),
         ],
     )
+    return target, structured_paper
 
 
 def run_synthetic_reconciliation_pair(
@@ -175,7 +233,9 @@ def run_synthetic_reconciliation_pair(
     marker_file: Path | None = None,
 ) -> tuple[RepositoryIntelligenceReport, ConfigurationAudit, ReconciliationReport, KnowledgeGraph]:
     """Build fixture, inspect statically, reconcile, and generate KnowledgeGraph."""
-    target = create_synthetic_paper_and_repo_fixture(repo_dir, marker_file=marker_file)
+    target, structured_paper = create_synthetic_paper_and_repo_fixture_with_paper(
+        repo_dir, marker_file=marker_file
+    )
     target_sha = sha256_canonical_json(target.model_dump())
     repo_report = analyze_repository_directory(
         repo_dir,
@@ -188,6 +248,7 @@ def run_synthetic_reconciliation_pair(
         target=target,
         target_sha256=target_sha,
         repo_report=repo_report,
+        paper=structured_paper,
     )
     kg = build_reconciliation_knowledge_graph(
         graph_id=f"kg-{run_id}",
