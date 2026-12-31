@@ -81,3 +81,17 @@
 No generated plan, passing test suite, static analysis, or model output may promote any decision above from `pending` to `approved`.
 
 > **Integrity & attestation limit:** Approval records store approver names and timestamps as **human attestations only** — they are **not** cryptographic digital signatures or independently authenticated identities. Canonical SHA-256 hashes (`manifest_sha256` → `approval_packet_sha256` → `ApprovalRecord`) detect accidental or unauthorized modification of records. Real runs receive **only** explicitly declared snapshot inputs (never the original repository checkout).
+
+---
+
+## 5. Build Authorization vs. Research Execution Authorization (Milestone 4D.8)
+
+To eliminate the image-digest approval deadlock without lowering any security gate, build authorization is strictly separated from the three research execution decisions above:
+
+| Gate | Artifact | Authorizes | Current Status |
+| --- | --- | --- | --- |
+| **Stage 1: Build Authorization** | [build_authorization_manifest.json](../docker/case_a/build_authorization_manifest.json) (`27867fec104f...`) + [build_authorization_record.json](../docker/case_a/build_authorization_record.json) | Building local `linux/arm64` runtime from pinned Rocker base `sha256:ae8a036c...`, Ubuntu `20260129T000000Z`, and PPM `2026-01-29` ONLY. **Explicitly excludes** running any R script, experiment, GPU/AxonOS, runtime network, or paid services. | **`pending`** |
+| **Stage 2: Post-Build Runtime Identity** | `RuntimeBuildRecord` (not yet created) | Records final local content-addressed runtime image ID (`sha256:<64-hex>`), verified `packageVersion("Matrix")`, and `sessionInfo.txt` hash. | **Not built** |
+| **Stage 3: Research Execution Approval** | Section 4 above + [examples/case_a_approval_packet.json](../examples/case_a_approval_packet.json) | Running the derived wrapper (`5fc788ef...`) offline against pinned author `data.csv` (`1425d9af...`, bound via [case_a_dataset_comparison_uci_vs_author.json](evidence/case_a_dataset_comparison_uci_vs_author.json), SHA-256 `2130fcbc...`) using the **final runtime image ID** as `approved_image_digest` (never the base digest). | **`pending` (`target_frozen = false`)** |
+
+*Metric evidence note:* PLOS PDF text extraction, Table 1 (`0.012`), `R Script.R:L148`, and independent PMC Eq. 12 corroboration align; **visual PDF screenshot confirmation remains unavailable / pending.** No status in `examples/case_a_approval_packet.json` has been changed.

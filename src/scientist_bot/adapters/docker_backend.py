@@ -5,7 +5,8 @@ Security properties:
   ``approval.manifest_sha256`` matches, ``approval.approval_mode == 'human'`` (for all
   non-synthetic runs), and every decision in ``approval_packet`` (when supplied) is
   explicitly ``'approved'``.
-- Requires an immutable image digest (``<repo>@sha256:<64 hex>``); rejects floating tags.
+- Requires an immutable image identity (registry ``<repo>@sha256:<64 hex>`` digest
+  OR local Docker content-addressed ``sha256:<64 hex>`` image ID); rejects floating tags.
 - Verifies ``script_sha256`` and optional ``dataset_sha256`` from disk bytes before launch.
 - Rejects any extra/arbitrary user-supplied Docker flags (no flag injection surface).
 - Enforces ``--rm``, ``--user 65534:65534``, ``--read-only``, ``--network none``,
@@ -39,11 +40,11 @@ from scientist_bot.schemas.execution import (
     ExecutionManifest,
     ExecutionResult,
     ScientificApprovalPacket,
+    classify_image_identity,
     hash_execution_manifest,
     hash_scientific_approval_packet,
 )
 
-_PINNED_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
 _ALLOWED_PLATFORMS = frozenset({"linux/arm64", "linux/amd64"})
 
 
@@ -64,12 +65,13 @@ class DockerExecutionPolicy:
     max_memory_mb: int = 8192
     max_timeout_seconds: int = 3600
 
+    @property
+    def image_identity_kind(self) -> str:
+        """Return ``'registry_digest'`` or ``'local_image_id'`` for the pinned image."""
+        return classify_image_identity(self.image_digest)
+
     def validate(self) -> None:
-        if not _PINNED_DIGEST_RE.match(self.image_digest):
-            raise ValueError(
-                "Docker image must be pinned to an immutable @sha256:<64-hex> digest; "
-                f"got {self.image_digest!r}"
-            )
+        classify_image_identity(self.image_digest)
         if self.platform not in _ALLOWED_PLATFORMS:
             raise ValueError(f"Unsupported Docker platform: {self.platform!r}")
         if not (0 < self.cpus <= self.max_cpus):

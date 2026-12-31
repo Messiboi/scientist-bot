@@ -1,0 +1,14 @@
+{
+  "approver": null,
+  "attestation_notice": "Human attestation only; not a cryptographic digital signature or verified identity.",
+  "authorizes_experiment_network": false,
+  "authorizes_gpu_or_axonos": false,
+  "authorizes_paid_services": false,
+  "authorizes_research_execution": false,
+  "build_id": "case-a-r-4.5.0-arm64-build-v1",
+  "build_manifest_sha256": "27867fec104f70e354606984c5cce6f634689e202a877f3c1aa624f47f630c94",
+  "decided_at_utc": null,
+  "notes": "PROPOSAL ONLY \u2014 UNAPPROVED. Approving this record authorizes building the local Case A R 4.5.0 ARM64 runtime image ONLY; it never authorizes running R Script.R, any experiment, GPU/AxonOS usage, runtime network access, or paid services.",
+  "schema_version": 1,
+  "status": "pending"
+}

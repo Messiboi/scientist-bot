@@ -1,14 +1,52 @@
 {
-  "schema_version": 1,
-  "runtime_id": "case-a-r-4.5.0-arm64-proposal",
-  "status": "proposal_unbuilt",
   "approved": false,
-  "image_reference": "rocker/r-ver:4.5.0",
+  "base_image_digest": "sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9",
+  "base_image_reference": "rocker/r-ver:4.5.0",
+  "build_authorization_status": "pending",
+  "build_manifest_path": "docker/case_a/build_authorization_manifest.json",
+  "build_manifest_sha256": "27867fec104f70e354606984c5cce6f634689e202a877f3c1aa624f47f630c94",
+  "dataset_selection_proposal": {
+    "approved": false,
+    "canonical_dataset_doi": "10.24432/C5DW2B",
+    "canonical_dataset_sha256": "d606af411f3e5be8a317a5a8b652b425aaf0ff38ca683d5327ffff94c3695f4a",
+    "comparison_report_path": "docs/evidence/case_a_dataset_comparison_uci_vs_author.json",
+    "comparison_report_sha256": "2130fcbcc864a6992bf2ea446a95adef64a3abd19e02ec0ada507bf43a49bdd6",
+    "execution_dataset_sha256": "1425d9affa78ba8e53afc81d0ef8a19069ee10c4b21fe89b3cf514071b12ee33",
+    "identical_substantive_data": true,
+    "preferred_execution_dataset": "data.csv (pinned commit 788f6280c2bc823d55885b0044ba18a564e24ef1)"
+  },
+  "derived_wrapper_proposal": {
+    "approved": false,
+    "evaluator_contract": {
+      "evaluator_args": {
+        "id_column": "id",
+        "label_column": "y_true",
+        "prob_column": "p_pred"
+      },
+      "evaluator_function": "evaluate_brier_predictions",
+      "label_columns": [
+        "id",
+        "y_true"
+      ],
+      "labels_csv": "artifacts/results/tables/test_labels.csv",
+      "prediction_columns": [
+        "id",
+        "p_pred"
+      ],
+      "predictions_csv": "artifacts/results/tables/test_predictions_enet.csv",
+      "supplemental_wide_csv": "artifacts/results/tables/test_predictions_all_models.csv"
+    },
+    "original_script_sha256": "2eabc8510fad73825caef2ea124e51b7ebc671ac7b8405407ac352f2189679f9",
+    "path": "docker/case_a/R Script_derived_wrapper.R",
+    "sha256": "5fc788efd40f01cfa0edbaee19cd9f900a11c2790f11f402b33f010de41f5cb9"
+  },
+  "desired_r_version": "4.5.0",
+  "dockerfile_path": "docker/case_a/Dockerfile",
+  "dockerfile_sha256": "fb0d77b9f32c4e9af7191a5ce2aa585963ed8308dfa2ad82e2e6651f14c2c5b0",
   "image_digest": null,
   "image_digest_pinned": false,
-  "platform": "linux/arm64",
-  "desired_r_version": "4.5.0",
-  "packages_resolved": false,
+  "matrix_version_check": "packageVersion(\"Matrix\") >= 1.0-6 (unresolved_until_image_build)",
+  "notes": "Proposal only \u2014 UNBUILT and UNAPPROVED. base_image_digest pins upstream Rocker only; runtime_image_identity and approved_image_digest remain null until a separately authorized build produces a final local content-addressed sha256:<64-hex> image ID.",
   "packages": [
     "broom",
     "forcats",
@@ -21,20 +59,37 @@
     "tidyverse",
     "yardstick"
   ],
+  "packages_installed_and_verified": false,
+  "packages_resolved_by_metadata": true,
+  "platform": "linux/arm64",
+  "ppm_binary_manifest_sha256": "7c2749de553f4ad25f0bcdc2ac899757396aed4ad9a180556c19b5755b83902c",
+  "ppm_snapshot_date": "2026-01-29",
+  "ppm_source_canonical_sha256": "5ea09b73828edcaacdf15986068f624f66601b1d0eb476dcaf68dfb20fd2a887",
+  "runtime_build_manifest_sha256": "27867fec104f70e354606984c5cce6f634689e202a877f3c1aa624f47f630c94",
+  "runtime_id": "case-a-r-4.5.0-arm64-proposal",
+  "runtime_image_identity": null,
+  "runtime_image_reference": "scientist-bot/case-a-r:4.5.0-20260129",
+  "schema_version": 2,
   "security_policy": {
-    "user": "65534:65534",
-    "read_only_root_fs": true,
-    "network_mode": "none",
-    "cap_drop": ["ALL"],
-    "security_opt": ["no-new-privileges:true"],
+    "auto_install_packages": false,
+    "cap_drop": [
+      "ALL"
+    ],
     "cpus": 2.0,
-    "memory_mb": 4096,
-    "pids_limit": 128,
-    "tmpfs_tmp_mb": 256,
-    "timeout_seconds": 600,
     "docker_socket_mounted": false,
     "host_credentials_mounted": false,
-    "auto_install_packages": false
+    "memory_mb": 4096,
+    "network_mode": "none",
+    "pids_limit": 128,
+    "read_only_root_fs": true,
+    "security_opt": [
+      "no-new-privileges:true"
+    ],
+    "timeout_seconds": 600,
+    "tmpfs_tmp_mb": 256,
+    "user": "65534:65534"
   },
-  "notes": "Proposal only. Do NOT pull, build, or execute until human approval packet is signed and image digest is pinned."
+  "status": "proposal_unbuilt",
+  "ubuntu_apt_manifest_sha256": "aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a",
+  "ubuntu_snapshot_id": "20260129T000000Z"
 }

@@ -655,3 +655,50 @@ python scripts/query_case_a_platform_provenance.py \
 ```
 
 Governance remains unchanged: all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) remain **`pending`**, `target_frozen = false`, runtime `approved = false`, and `approved_image_digest = null`.
+
+---
+
+## 11. Milestone 4D.8 — Final Build Preparation, Image Identity & Approval Gate Separation
+
+> **STATUS: DESIGN AND PREPARATION ONLY — UNBUILT, UNAPPROVED, NOT EXECUTED, TARGET NOT FROZEN**
+
+### 11.1 Base Image Identity vs. Final Runtime Image Identity
+
+| Field | Value / State | Role |
+| --- | --- | --- |
+| `base_image_reference` | `rocker/r-ver:4.5.0` | Upstream Docker Hub reference |
+| `base_image_digest` | `sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9` | Pinned in `Dockerfile` `FROM` (`linux/arm64` child manifest) |
+| `runtime_image_reference` | `scientist-bot/case-a-r:4.5.0-20260129` | Human-readable local tag only (NOT used for execution) |
+| `runtime_image_identity` | **`null`** *(assigned only after authorized build)* | Final local content-addressed `sha256:<64-hex>` image ID |
+| `runtime_build_manifest_sha256` | `27867fec104f70e354606984c5cce6f634689e202a877f3c1aa624f47f630c94` | Canonical SHA-256 of [build_authorization_manifest.json](../docker/case_a/build_authorization_manifest.json) |
+| `approved_image_digest` | **`null`** *(must bind `runtime_image_identity`, NEVER `base_image_digest`)* | Execution image identity verified by `DockerIsolatedBackend` |
+
+- `DockerExecutionPolicy` accepts either `<repo>@sha256:<64-hex>` (registry digest) or `sha256:<64-hex>` (local content-addressed Docker image ID — no paid or public registry push required), and continues rejecting mutable tags, short IDs, and malformed hashes.
+- `ScientificApprovalPacket.validate_execution_readiness()` explicitly rejects reusing `base_image_digest` inside `approved_image_digest`.
+
+### 11.2 Deadlock-Free Authorization Separation
+
+1. **Stage 1 — Build Authorization (`pending`):** [build_authorization_manifest.json](../docker/case_a/build_authorization_manifest.json) + [build_authorization_record.json](../docker/case_a/build_authorization_record.json). Covers **only** building the local image with pinned Rocker base, Ubuntu `20260129T000000Z`, PPM `2026-01-29`, and `Dockerfile` SHA-256 `fb0d77b9f32c4e9af7191a5ce2aa585963ed8308dfa2ad82e2e6651f14c2c5b0`. Hard `Literal[False]` locks forbid research execution, runtime network access, GPU/AxonOS usage, and paid services.
+2. **Stage 2 — Authorized Build & `RuntimeBuildRecord` (NOT YET PERFORMED):** Builds local image, verifies `packageVersion("Matrix") >= 1.0-6`, loads all 10 direct packages under non-root `--read-only`, writes `/opt/scientist-bot/sessionInfo.txt` and `installed_packages.csv`, and records the resulting final `sha256:<64-hex>` `runtime_image_identity`.
+3. **Stage 3 — Research Execution Authorization (`pending`):** All three decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) bind the final `runtime_image_identity`, `ExecutionManifest`, derived wrapper SHA-256, and dataset SHA-256 before any container run.
+
+### 11.3 Finalized Dataset Contract
+
+- **Canonical UCI source:** DOI `10.24432/C5DW2B` (`wdbc.data`, SHA-256 `d606af411f3e5be8a317a5a8b652b425aaf0ff38ca683d5327ffff94c3695f4a`).
+- **Preferred execution dataset:** Pinned author `data.csv` at commit `788f6280c2bc823d55885b0044ba18a564e24ef1` (SHA-256 `1425d9affa78ba8e53afc81d0ef8a19069ee10c4b21fe89b3cf514071b12ee33`). Raw data stays outside Git.
+- **Structured comparison evidence:** [case_a_dataset_comparison_uci_vs_author.json](evidence/case_a_dataset_comparison_uci_vs_author.json) (SHA-256 **`2130fcbcc864a6992bf2ea446a95adef64a3abd19e02ec0ada507bf43a49bdd6`**) — `569` rows × `32` comparable columns, `0` row mismatches, `0` cell mismatches, `max_abs_numeric_diff = 0.0`, `identical_substantive_data = true`; documents header presence difference and empty trailing column `['<empty_col_32>']`.
+
+### 11.4 Derived R Wrapper & Independent Evaluator Contract (UNAPPROVED — NOT EXECUTED)
+
+- **Derived wrapper proposal:** [docker/case_a/R Script_derived_wrapper.R](../docker/case_a/R%20Script_derived_wrapper.R) (SHA-256 **`5fc788efd40f01cfa0edbaee19cd9f900a11c2790f11f402b33f010de41f5cb9`**; original `R Script.R` SHA-256 `2eabc8510fad73825caef2ea124e51b7ebc671ac7b8405407ac352f2189679f9` preserved unchanged).
+- **Minimal changes only:** disables `install.packages()` (fails loudly on missing packages), sets `DATA_PATH <- "/input/data/data.csv"`, sets `OUT_RESULTS <- "/artifacts/results"`, preserves `obs_ids` aligned via `rsample::complement(split_obj)` (`stopifnot(identical(test_dat$y, y[test_idx]))`), and writes:
+  - `/artifacts/results/tables/test_labels.csv` — exact columns: `id`, `y_true`
+  - `/artifacts/results/tables/test_predictions_enet.csv` — exact columns: `id`, `p_pred`
+  - Supplemental wide CSV (does NOT replace the two evaluator files): `/artifacts/results/tables/test_predictions_all_models.csv`
+- **Evaluator interface (`evaluate_brier_predictions`):** `id_column="id"`, `label_column="y_true"`, `prob_column="p_pred"`.
+- **Methodology intentionally untouched:** test-set Youden leakage, missing shared stratified `foldid`, `>=` stability threshold, and `set.seed(42)` remain identical to original `R Script.R`.
+
+### 11.5 Metric Evidence Distinction & Unbuilt Dockerfile Honesty
+
+- **Metric evidence:** PLOS PDF text-layer extraction supports the Brier equation (`page:9:el:306`), Table 1 reports Elastic-Net Brier `0.012` (`page:10:el:338`), `R Script.R:L148` uses `mean((p_hat - y_true)^2)`, and PMC copy (`PMC13412056`, Section 4.4.1, Eq. 12, p. 9) corroborates the formula. **Visual PDF screenshot confirmation remains unavailable / pending.**
+- **Dockerfile (`docker/case_a/Dockerfile`, SHA-256 `fb0d77b9f32c4e9af7191a5ce2aa585963ed8308dfa2ad82e2e6651f14c2c5b0`):** Unbuilt proposal. Copies NO author script, NO dataset, and NO credentials into the image; uses official two-stanza Deb822 `Snapshot: 20260129T000000Z`, `libfreetype-dev`, `libtiff-dev`, PPM `2026-01-29` `noble-aarch64/4.5`, world-readable `/usr/local/lib/R/site-library`, and unprivileged `USER 65534:65534`. Metadata verification does **not** prove package installation or loading succeeds.

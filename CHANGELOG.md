@@ -3,6 +3,35 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.8: Final Build Prep, Image Identity & Gate Separation
+
+### Added / Updated
+- Separated upstream `base_image_digest` from final `runtime_image_identity`
+  (`approved_image_digest`) across `src/scientist_bot/schemas/execution.py` and
+  `src/scientist_bot/adapters/docker_backend.py`; added support for local
+  content-addressed Docker image IDs (`sha256:<64-hex>`) alongside registry
+  `<repo>@sha256:<64-hex>` digests without weakening tag/short-ID rejection.
+- Added separate typed build authorization contracts
+  (`BuildAuthorizationManifest`, `BuildAuthorizationRecord` with `Literal[False]`
+  execution/network/GPU/paid locks, `hash_build_manifest`, `RuntimeBuildRecord`).
+- Finalized dataset comparison evidence
+  `docs/evidence/case_a_dataset_comparison_uci_vs_author.json`
+  (`2130fcbcc864a6992bf2ea446a95adef64a3abd19e02ec0ada507bf43a49bdd6`,
+  `569` rows × `32` comparable columns, `0` mismatches).
+- Created unapproved derived wrapper proposal
+  `docker/case_a/R Script_derived_wrapper.R`
+  (`5fc788efd40f01cfa0edbaee19cd9f900a11c2790f11f402b33f010de41f5cb9`) matching
+  `evaluate_brier_predictions()` (`test_labels.csv` + `test_predictions_enet.csv`)
+  while preserving all original author methodology.
+- Updated unbuilt `docker/case_a/Dockerfile` (`fb0d77b9...`),
+  `docker/case_a/runtime_manifest.json`,
+  `docker/case_a/build_authorization_manifest.json` (`27867fec...`),
+  `docker/case_a/build_authorization_record.json` (`pending`),
+  `docs/CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md`, and
+  `docs/CASE_A_APPROVAL_PACKET.md`.
+- Kept all scientific approval decisions strictly `pending` and
+  `target_frozen = false`.
+
 ## [Unreleased] — Milestone 4D.7: Reproducible ARM64 Platform Evidence Lock
 
 ### Added / Locked

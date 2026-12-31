@@ -14,6 +14,7 @@ Modifications:
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -23,6 +24,39 @@ from scientist_bot.core.security import validate_relative_path, validate_run_roo
 
 from .common import RunKind, SHA256Str
 from .evidence import CodeEvidence
+
+_REGISTRY_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
+_LOCAL_IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def classify_image_identity(value: str) -> Literal["registry_digest", "local_image_id"]:
+    """Validate and classify an immutable OCI/Docker image reference.
+
+    Accepts either:
+    - ``<repository>@sha256:<64-hex>`` (registry content-addressed manifest digest), or
+    - ``sha256:<64-hex>`` (local Docker content-addressed image ID — no registry push needed).
+
+    Rejects mutable tags, bare repository names, short IDs, and uppercase/truncated hashes.
+    """
+    if _REGISTRY_DIGEST_RE.match(value):
+        return "registry_digest"
+    if _LOCAL_IMAGE_ID_RE.match(value):
+        return "local_image_id"
+    raise ValueError(
+        "Image identity must be an immutable '<repo>@sha256:<64-hex>' digest or local "
+        f"'sha256:<64-hex>' image ID; got {value!r}"
+    )
+
+
+def is_immutable_image_identity(value: str) -> bool:
+    """Return True strictly for immutable registry digests or local 64-hex image IDs."""
+    return bool(_REGISTRY_DIGEST_RE.match(value) or _LOCAL_IMAGE_ID_RE.match(value))
+
+
+def _extract_sha256_digest(value: str) -> str:
+    """Return the canonical ``sha256:<64-hex>`` component from an immutable image identity."""
+    classify_image_identity(value)
+    return value.split("@", 1)[1] if "@" in value else value
 
 
 class ResolvedInput(BaseModel):
@@ -181,6 +215,11 @@ class ScientificApprovalPacket(BaseModel):
     execution_dataset_sha256: SHA256Str | None = None
     dataset_transformation_note: str | None = None
     dataset_comparison_evidence: DatasetComparisonEvidence | None = None
+    base_image_reference: str | None = None
+    base_image_digest: str | None = None
+    runtime_image_reference: str | None = None
+    runtime_image_identity: str | None = None
+    runtime_build_manifest_sha256: SHA256Str | None = None
     approved_image_digest: str | None = None
     additional_input_hashes: dict[str, SHA256Str] = Field(default_factory=dict)
     target_sha256: SHA256Str | None = None
@@ -340,6 +379,30 @@ class ScientificApprovalPacket(BaseModel):
                     errors.append(
                         "dataset_comparison_evidence reports identical_substantive_data=False"
                     )
+        if self.approved_image_digest is not None:
+            if not is_immutable_image_identity(self.approved_image_digest):
+                errors.append(
+                    f"packet approved_image_digest ({self.approved_image_digest!r}) is not an "
+                    "immutable registry digest or local sha256 image ID"
+                )
+            elif (
+                self.base_image_digest
+                and is_immutable_image_identity(self.base_image_digest)
+                and _extract_sha256_digest(self.approved_image_digest)
+                == _extract_sha256_digest(self.base_image_digest)
+            ):
+                errors.append(
+                    "packet approved_image_digest must identify the FINAL runtime image, "
+                    "not base_image_digest"
+                )
+        if self.runtime_image_identity is not None and (
+            not self.approved_image_digest
+            or self.approved_image_digest != self.runtime_image_identity
+        ):
+            errors.append(
+                f"packet approved_image_digest ({self.approved_image_digest!r}) does not match "
+                f"runtime_image_identity ({self.runtime_image_identity!r})"
+            )
         if policy_image_digest is not None and (
             not self.approved_image_digest or self.approved_image_digest != policy_image_digest
         ):
@@ -352,6 +415,150 @@ class ScientificApprovalPacket(BaseModel):
                 "packet additional_input_hashes do not match manifest.additional_input_hashes"
             )
         return errors
+
+
+class BuildAuthorizationManifest(BaseModel):
+    """Proposed runtime build specification — strictly separate from research execution.
+
+    Authorizing this manifest permits building a local container image ONLY; it never
+    authorizes running an author script, research experiment, GPU/AxonOS job, or
+    runtime network access.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    build_id: str = Field(..., min_length=1)
+    runtime_id: str = Field(..., min_length=1)
+    status: Literal["proposal_unbuilt", "ready_for_build_approval"] = "proposal_unbuilt"
+    platform: Literal["linux/arm64", "linux/amd64"] = "linux/arm64"
+    base_image_reference: str = Field(..., min_length=1)
+    base_image_digest: str = Field(..., min_length=1)
+    runtime_image_reference: str = Field(..., min_length=1)
+    ubuntu_snapshot_id: str = Field(..., min_length=1)
+    ubuntu_apt_manifest_sha256: SHA256Str
+    ppm_snapshot_date: str = Field(..., min_length=1)
+    ppm_source_canonical_sha256: SHA256Str
+    ppm_binary_manifest_sha256: SHA256Str
+    dockerfile_path: str = Field(..., min_length=1)
+    dockerfile_sha256: SHA256Str
+    build_script_path: str | None = None
+    build_script_sha256: SHA256Str | None = None
+    permitted_build_network_sources: list[str] = Field(..., min_length=1)
+    explicitly_excluded: list[str] = Field(..., min_length=1)
+    required_build_time_checks: list[str] = Field(..., min_length=1)
+    copies_author_script_into_image: Literal[False] = False
+    copies_dataset_into_image: Literal[False] = False
+    requires_paid_registry_or_credentials: Literal[False] = False
+
+    @model_validator(mode="after")
+    def validate_build_manifest(self) -> BuildAuthorizationManifest:
+        classify_image_identity(self.base_image_digest)
+        self.dockerfile_path = validate_relative_path(self.dockerfile_path, "dockerfile_path")
+        if self.build_script_path is not None:
+            self.build_script_path = validate_relative_path(
+                self.build_script_path, "build_script_path"
+            )
+        if bool(self.build_script_path) != bool(self.build_script_sha256):
+            raise ValueError(
+                "build_script_path and build_script_sha256 must either both be set or both be None"
+            )
+        return self
+
+
+def hash_build_manifest(manifest: BuildAuthorizationManifest) -> str:
+    """Return canonical SHA-256 digest of a ``BuildAuthorizationManifest``."""
+    return sha256_canonical_json(manifest.model_dump())
+
+
+class BuildAuthorizationRecord(BaseModel):
+    """Explicit human authorization strictly scoped to building a container image.
+
+    Hard type-level locks prevent build approval from ever implying authorization for
+    research execution, experiment network access, GPU/AxonOS usage, or paid services.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    build_id: str = Field(..., min_length=1)
+    status: DecisionStatus = "pending"
+    build_manifest_sha256: SHA256Str
+    approver: str | None = None
+    decided_at_utc: str | None = None
+    authorizes_research_execution: Literal[False] = False
+    authorizes_experiment_network: Literal[False] = False
+    authorizes_gpu_or_axonos: Literal[False] = False
+    authorizes_paid_services: Literal[False] = False
+    notes: str = ""
+    attestation_notice: str = (
+        "Human attestation only; not a cryptographic digital signature or verified identity."
+    )
+
+    @model_validator(mode="after")
+    def validate_decision_fields(self) -> BuildAuthorizationRecord:
+        if self.status in {"approved", "rejected"}:
+            if not self.approver or not self.approver.strip():
+                raise ValueError(
+                    f"build authorization with status {self.status!r} requires approver"
+                )
+            if not self.decided_at_utc or not self.decided_at_utc.strip():
+                raise ValueError(
+                    f"build authorization with status {self.status!r} requires decided_at_utc"
+                )
+        return self
+
+    def validate_build_readiness(self, manifest: BuildAuthorizationManifest) -> list[str]:
+        """Verify build authorization matches the exact canonical build manifest."""
+        errors: list[str] = []
+        if self.status != "approved":
+            errors.append(f"build authorization status is {self.status!r} (must be 'approved')")
+        if not (self.approver and self.approver.strip()):
+            errors.append("build authorization is missing approver")
+        if not (self.decided_at_utc and self.decided_at_utc.strip()):
+            errors.append("build authorization is missing decided_at_utc")
+        if self.build_id != manifest.build_id:
+            errors.append(
+                f"build authorization build_id ({self.build_id!r}) != "
+                f"manifest.build_id ({manifest.build_id!r})"
+            )
+        computed = hash_build_manifest(manifest)
+        if self.build_manifest_sha256 != computed:
+            errors.append(
+                "build authorization build_manifest_sha256 does not match canonical hash of "
+                "BuildAuthorizationManifest"
+            )
+        return errors
+
+
+class RuntimeBuildRecord(BaseModel):
+    """Post-build identity record linking a build manifest to its final local runtime image."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    build_id: str = Field(..., min_length=1)
+    build_manifest_sha256: SHA256Str
+    base_image_digest: str = Field(..., min_length=1)
+    runtime_image_reference: str = Field(..., min_length=1)
+    runtime_image_identity: str = Field(..., min_length=1)
+    built_at_utc: str = Field(..., min_length=1)
+    matrix_version_verified: str | None = None
+    session_info_sha256: SHA256Str | None = None
+    installed_packages_sha256: SHA256Str | None = None
+
+    @model_validator(mode="after")
+    def validate_distinct_identities(self) -> RuntimeBuildRecord:
+        classify_image_identity(self.base_image_digest)
+        classify_image_identity(self.runtime_image_identity)
+        if _extract_sha256_digest(self.runtime_image_identity) == _extract_sha256_digest(
+            self.base_image_digest
+        ):
+            raise ValueError(
+                "runtime_image_identity must differ from base_image_digest "
+                "(final built runtime image cannot reuse the upstream base digest)"
+            )
+        return self
 
 
 def hash_scientific_approval_packet(packet: ScientificApprovalPacket) -> str:

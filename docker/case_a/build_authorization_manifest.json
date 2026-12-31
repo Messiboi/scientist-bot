@@ -1,0 +1,40 @@
+{
+  "base_image_digest": "sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9",
+  "base_image_reference": "rocker/r-ver:4.5.0",
+  "build_id": "case-a-r-4.5.0-arm64-build-v1",
+  "build_script_path": null,
+  "build_script_sha256": null,
+  "copies_author_script_into_image": false,
+  "copies_dataset_into_image": false,
+  "dockerfile_path": "docker/case_a/Dockerfile",
+  "dockerfile_sha256": "fb0d77b9f32c4e9af7191a5ce2aa585963ed8308dfa2ad82e2e6651f14c2c5b0",
+  "explicitly_excluded": [
+    "Running the author's original R Script.R or derived wrapper",
+    "Running any research experiment or benchmark",
+    "GPU or AxonOS execution",
+    "Network access during eventual research execution (--network none)",
+    "Paid services, payment cards, KYC, credentials, or external image registries"
+  ],
+  "permitted_build_network_sources": [
+    "registry-1.docker.io (rocker/r-ver:4.5.0 ARM64 base layers)",
+    "snapshot.ubuntu.com (Ubuntu 24.04 noble arm64 snapshot 20260129T000000Z)",
+    "packagemanager.posit.co (PPM CRAN 2026-01-29 noble-aarch64/4.5 binaries)"
+  ],
+  "platform": "linux/arm64",
+  "ppm_binary_manifest_sha256": "7c2749de553f4ad25f0bcdc2ac899757396aed4ad9a180556c19b5755b83902c",
+  "ppm_snapshot_date": "2026-01-29",
+  "ppm_source_canonical_sha256": "5ea09b73828edcaacdf15986068f624f66601b1d0eb476dcaf68dfb20fd2a887",
+  "required_build_time_checks": [
+    "packageVersion(\"Matrix\") >= 1.0-6",
+    "All 10 direct packages load under non-root UID 65534:65534 with --read-only",
+    "Emit /opt/scientist-bot/sessionInfo.txt and installed_packages.csv",
+    "Record final local content-addressed runtime image ID (sha256:<64-hex>)"
+  ],
+  "requires_paid_registry_or_credentials": false,
+  "runtime_id": "case-a-r-4.5.0-arm64-proposal",
+  "runtime_image_reference": "scientist-bot/case-a-r:4.5.0-20260129",
+  "schema_version": 1,
+  "status": "proposal_unbuilt",
+  "ubuntu_apt_manifest_sha256": "aa6561897f949988a7dddf8103682135feba1b6ea39774500471c2c12489ff4a",
+  "ubuntu_snapshot_id": "20260129T000000Z"
+}

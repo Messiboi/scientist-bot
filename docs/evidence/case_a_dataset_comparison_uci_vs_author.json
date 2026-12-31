@@ -1,0 +1,21 @@
+{
+  "candidate_name": "data.csv",
+  "candidate_rows": 569,
+  "candidate_sha256": "1425d9affa78ba8e53afc81d0ef8a19069ee10c4b21fe89b3cf514071b12ee33",
+  "cell_mismatches": 0,
+  "comparable_columns": 32,
+  "identical_substantive_data": true,
+  "max_abs_numeric_diff": 0.0,
+  "notes": [
+    "Substantive cell values match identically, though structural differences (header / trailing empty column) exist."
+  ],
+  "reference_name": "wdbc.data",
+  "reference_rows": 569,
+  "reference_sha256": "d606af411f3e5be8a317a5a8b652b425aaf0ff38ca683d5327ffff94c3695f4a",
+  "row_mismatches": 0,
+  "schema_version": 1,
+  "structural_differences": [
+    "Header presence differs (reference=False, candidate=True).",
+    "Candidate has 1 extra trailing column(s) ['<empty_col_32>'] (all_empty=True)."
+  ]
+}
