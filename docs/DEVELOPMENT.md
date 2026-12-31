@@ -22,10 +22,12 @@ python -m pip install -e ".[dev]"
 ```bash
 ruff check src tests examples
 ruff format --check src tests examples
-pytest
+pytest -m "not pdf_integration"
+pytest -m pdf_integration   # requires .[pdf-opendataloader] and Java 11+
 scientist --runs-dir /tmp/scientist-bot-runs demo --run-id dev-check
 scientist --runs-dir /tmp/scientist-bot-runs inspect-run dev-check
 scientist --runs-dir /tmp/scientist-bot-runs validate dev-check
+scientist parse-paper tests/fixtures/synthetic_paper.pdf --verify-quote "RMSE = 0.295258"
 ```
 
 ## Storage Location

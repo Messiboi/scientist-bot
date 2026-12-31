@@ -2,13 +2,14 @@
 
 **Evidence-backed scientific research and reproducibility workbench.**
 
-> **Project maturity:** Pre-Alpha (`v0.2.0` working tree — Milestone 2 Paper
-> Intelligence foundation complete). Scientist Bot provides a local-first,
-> **zero-cost** foundation with typed contracts, SHA-256 provenance,
-> deterministic validation, an independent metric evaluator, a Scientific Tool
-> Intelligence Registry, Scientific Knowledge Graph schemas, an optional local
-> **OpenDataLoader PDF** parser adapter, and an explicitly **synthetic**
-> end-to-end demonstration. Real-paper automated repository reconciliation,
+> **Project maturity:** Pre-Alpha (Milestone 3 complete — static Repository
+> Intelligence and bidirectional Configuration Reconciliation). Scientist Bot
+> provides a local-first, **zero-cost** foundation with typed contracts,
+> SHA-256 provenance, deterministic validation, an independent metric evaluator,
+> a Scientific Tool Intelligence Registry, Scientific Knowledge Graph schemas,
+> an optional local **OpenDataLoader PDF** parser adapter, **safe static-only
+> GitHub repository inspection**, **bidirectional paper-vs-code reconciliation**,
+> and explicitly **synthetic** demonstrations. Real-paper execution,
 > containerized execution, and approved AxonOS GPU execution are **not yet
 > implemented**.
 
@@ -20,7 +21,18 @@ LLM is never the sole authority on whether a result is correct.
 
 - **Installable Python package and CLI** (`scientist --help`, `scientist demo`,
   `scientist inspect-run <run-id>`, `scientist validate <run-id>`,
-  `scientist parse-paper <pdf-path>`).
+  `scientist parse-paper <pdf-path>`, `scientist inspect-repo <url>`,
+  `scientist audit-config <run-id>`, `scientist inspect-config <run-id>`,
+  `scientist audit-report <run-id>`).
+- **Safe public GitHub repository intelligence:** no-checkout, blob-filtered
+  HTTPS acquisition pinned to an immutable 40-char commit SHA with symlink,
+  submodule, LFS pointer, and size-limit protections. Pure static analysis via
+  Python AST, JSON, TOML, optional safe YAML (`.[yaml]`), INI/CFG, and inert
+  Jupyter notebook parsing — **never executes untrusted repository code**.
+- **Bidirectional configuration reconciliation:** compares frozen paper
+  `TargetContract` against static repository findings (Direction A: paper → code;
+  Direction B: code → paper) emitting `configuration_audit.json`,
+  `reconciliation_report.json`, and `knowledge_graph.json`.
 - **Local, zero-cost PDF parsing (`OpenDataLoaderPaperParser`):** optional
   extra (`pip install -e ".[pdf-opendataloader]"`) powered by OpenDataLoader PDF
   (`Apache-2.0`, zero Python deps, Java 11+, strictly offline `hybrid=None`).
@@ -130,6 +142,9 @@ scientist parse-paper tests/fixtures/synthetic_paper.pdf --verify-quote "RMSE = 
 - [Scientific Tool Registry](SCIENTIFIC_TOOL_REGISTRY.md)
 - [Domain Integration Roadmap](DOMAIN_INTEGRATION_ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Repository Intelligence](docs/REPOSITORY_INTELLIGENCE.md)
+- [Configuration Reconciliation](docs/CONFIGURATION_RECONCILIATION.md)
+- [Untrusted Repository Security](docs/UNTRUSTED_REPOSITORY_SECURITY.md)
 - [Scientific Knowledge Graph](docs/SCIENTIFIC_KNOWLEDGE_GRAPH.md)
 - [Integration Policy](docs/INTEGRATION_POLICY.md)
 - [Research Cases (Case A / Case B)](docs/RESEARCH_CASES.md)

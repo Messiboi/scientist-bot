@@ -39,6 +39,10 @@ rather than silently swallowed.
 | `scientist_bot.adapters.model_provider` | Vendor-neutral `ModelProvider` protocol + `ModelProviderDescriptor` zero-cost checks | Interface + policy + stub |
 | `scientist_bot.adapters.paper_parser` | `LocalTextPaperParser` + optional offline `OpenDataLoaderPaperParser` + quote-locator verifier | Implemented & tested |
 | `scientist_bot.adapters.literature` | `LiteratureRetriever` protocol (future PaperQA) | Interface + stub |
+| `scientist_bot.adapters.repo_acquisition` | Safe public GitHub HTTPS no-checkout acquisition with commit pinning & size/LFS/symlink guards | Implemented & tested |
+| `scientist_bot.adapters.config_parsers` | Safe static Python AST, JSON, TOML, optional YAML (`safe_load`), INI/CFG, inert notebook parsers | Implemented & tested |
+| `scientist_bot.analysis.repo_intelligence` | Read-only static scientific repository intelligence analyzer | Implemented & tested |
+| `scientist_bot.analysis.reconciliation` | Bidirectional paper-vs-code reconciliation engine + `KnowledgeGraph` builder | Implemented & tested |
 | `scientist_bot.adapters.repo_inspector` | `RepoInspector` protocol + `StaticSafeRepoInspector` | Implemented |
 | `scientist_bot.adapters.execution_backend` | `LocalControlledBackend` + `AxonOSNvidiaBackendStub` | Local implemented; GPU stubbed |
 | `scientist_bot.verification.validators` | Deterministic cross-artifact, hash-chain, and provenance checks | Implemented & tested |

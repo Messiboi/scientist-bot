@@ -6,11 +6,13 @@ This register documents candidate scientific tools evaluated under Scientist Bot
 today.** All other rows are planned or deferred evaluations — they are NOT
 installed.
 
-## Document Intelligence
+## Document Intelligence & Static Parsers
 
 | Tool | License | Cost / Access | Status | Notes |
 | --- | --- | --- | --- | --- |
-| **OpenDataLoader PDF** (`2.7.0`) | Apache-2.0 | Free, offline, no API/KYC | **optional_adapter** | Implemented via `OpenDataLoaderPaperParser`; zero Python deps; requires Java 11+; local mode only (`hybrid=None`). |
+| **OpenDataLoader PDF** (`2.7.0`) | Apache-2.0 | Free, offline, no API/KYC | **optional_adapter** (`approved_for_use`) | Implemented via `OpenDataLoaderPaperParser`; zero Python deps; Java 11+ enforced; local mode only (`hybrid=None`). |
+| **PyYAML** (`>=6.0,<7`) | MIT | Free, offline, no API/KYC | **optional_adapter** (`yaml` extra) | Strictly `yaml.safe_load` only; zero transitive deps; missing dep reports cleanly. |
+| **Git (system CLI)** | GPL-2.0 (external binary) | Free local CLI | **implemented** (external invocation) | Called via `subprocess.run(..., shell=False)` with hooks/filters/LFS/symlinks disabled; never linked into core. |
 | **Docling** (`2.159.2`) | MIT | Free, offline, no API/KYC | evaluated_deferred | Strong secondary parser for DOCX/HTML/complex layouts; heavy ML extras for OCR. |
 | **GROBID** | Apache-2.0 | Free, self-hosted JVM/Docker | planned | Optional bibliography/TEI XML metadata server. |
 | **PaperQA2** (`paper-qa`) | Apache-2.0 | Free library (LLM/embedding needed) | planned | Heavy deps (`litellm`, `tantivy`); defer until local model adapter exists. |

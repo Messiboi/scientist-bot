@@ -14,8 +14,20 @@ from scientist_bot.adapters.paper_parser import (
     RuntimeDependencyError,
     verify_quote_in_structured_paper,
 )
+from scientist_bot.adapters.repo_acquisition import (
+    GitHubRepoAcquirer,
+    RepositoryAcquisitionError,
+)
+from scientist_bot.analysis import (
+    analyze_repository_directory,
+    build_reconciliation_knowledge_graph,
+    reconcile_paper_and_repo,
+)
+from scientist_bot.core.hashing import sha256_file
 from scientist_bot.core.run_store import RunStore
 from scientist_bot.core.security import PathValidationError
+from scientist_bot.schemas.evidence import TargetContract
+from scientist_bot.schemas.repository import ReconciliationReport, RepositoryIntelligenceReport
 from scientist_bot.verification.validators import validate_run_directory
 from scientist_bot.workflows.synthetic_demo import SYNTHETIC_DISCLAIMER, run_synthetic_demo
 
@@ -100,6 +112,41 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Emit full structured JSON summary to stdout.",
     )
+
+    repo_parser = subparsers.add_parser(
+        "inspect-repo",
+        help="Acquire a public GitHub repo (no checkout/execution) and inspect it statically.",
+    )
+    repo_parser.add_argument("github_url", help="Public https://github.com/<owner>/<repo> URL.")
+    repo_ref_group = repo_parser.add_mutually_exclusive_group()
+    repo_ref_group.add_argument("--ref", default=None, help="Branch or tag name to resolve.")
+    repo_ref_group.add_argument("--commit", default=None, help="Pinned 40-char commit SHA.")
+    repo_parser.add_argument("--run-id", required=True, help="New unique run identifier.")
+    repo_parser.add_argument("--json", action="store_true", help="Emit JSON summary.")
+
+    audit_parser = subparsers.add_parser(
+        "audit-config",
+        help="Reconcile a frozen target.json contract against an inspected run's repository.",
+    )
+    audit_parser.add_argument("run_id", help="Run ID created by inspect-repo.")
+    audit_parser.add_argument("--target", type=Path, required=True, help="Path to target.json.")
+    audit_parser.add_argument("--json", action="store_true", help="Emit JSON summary.")
+
+    inspect_cfg_parser = subparsers.add_parser(
+        "inspect-config",
+        help="Display extracted static configuration settings and entrypoints for a run.",
+    )
+    inspect_cfg_parser.add_argument(
+        "run_id", help="Run ID containing repository_intelligence.json."
+    )
+    inspect_cfg_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    audit_report_parser = subparsers.add_parser(
+        "audit-report",
+        help="Display bidirectional paper-vs-code reconciliation findings for a run.",
+    )
+    audit_report_parser.add_argument("run_id", help="Run ID containing reconciliation_report.json.")
+    audit_report_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
     return parser
 
 
@@ -300,6 +347,158 @@ def _cmd_parse_paper(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_inspect_repo(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        run_dir = store.create_run(args.run_id)
+        repo_dest = run_dir / "workspace" / "repo"
+        acquisition = GitHubRepoAcquirer().acquire(
+            args.github_url,
+            repo_dest,
+            ref=args.ref,
+            commit=args.commit,
+        )
+        store.write_json(args.run_id, "repo_acquisition.json", acquisition.model_dump())
+        report = analyze_repository_directory(
+            repo_dest,
+            run_id=args.run_id,
+            acquisition=acquisition,
+        )
+        store.write_json(args.run_id, "repository_intelligence.json", report.model_dump())
+    except (FileExistsError, PathValidationError, RepositoryAcquisitionError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        print(json.dumps(report.model_dump(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Run ID:         {report.run_id}")
+        print(f"Repository:     {acquisition.repository_url}")
+        print(f"Resolved SHA:   {acquisition.resolved_commit}")
+        print(f"Files:          {len(report.files_inspected)} ({acquisition.total_bytes} bytes)")
+        print(f"Configs:        {len(report.config_files)}")
+        print(f"Entrypoints:    {len(report.entrypoint_candidates)}")
+        print(f"Settings:       {len(report.extracted_settings)}")
+        print(f"Dependencies:   {len(report.dependency_declarations)}")
+        print(f"LFS Pointers:   {len(acquisition.lfs_pointers_detected)}")
+        print(f"Symlinks Skip:  {len(acquisition.symlinks_detected)}")
+        if report.warnings:
+            print("Warnings:")
+            for w in report.warnings[:10]:
+                print(f"  [WARN] {w}")
+    return 0
+
+
+def _cmd_audit_config(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        run_dir = store.run_dir(args.run_id)
+        if not args.target.is_file():
+            print(f"ERROR: target file not found: {args.target}", file=sys.stderr)
+            return 2
+        intel_path = run_dir / "repository_intelligence.json"
+        if not intel_path.is_file():
+            print(
+                f"ERROR: repository_intelligence.json not found for run {args.run_id!r}",
+                file=sys.stderr,
+            )
+            return 1
+        target_raw = json.loads(args.target.read_text(encoding="utf-8"))
+        target = TargetContract.model_validate(target_raw)
+        target_sha = sha256_file(args.target)
+        store.write_bytes(args.run_id, "target.json", args.target.read_bytes())
+
+        repo_report = RepositoryIntelligenceReport.model_validate(
+            json.loads(intel_path.read_text(encoding="utf-8"))
+        )
+        audit, recon = reconcile_paper_and_repo(
+            run_id=args.run_id,
+            target=target,
+            target_sha256=target_sha,
+            repo_report=repo_report,
+        )
+        kg = build_reconciliation_knowledge_graph(
+            graph_id=f"kg-{args.run_id}",
+            target=target,
+            target_sha256=target_sha,
+            repo_report=repo_report,
+            recon_report=recon,
+        )
+        store.write_json(args.run_id, "configuration_audit.json", audit.model_dump())
+        store.write_json(args.run_id, "reconciliation_report.json", recon.model_dump())
+        store.write_json(args.run_id, "knowledge_graph.json", kg.model_dump())
+    except (PathValidationError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        print(json.dumps(recon.model_dump(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Run ID:         {recon.run_id}")
+        print(f"Overall Status: {recon.overall_status}")
+        print(f"Commit:         {recon.repository_commit}")
+        print(
+            f"Direction A:    {recon.direction_a_matched}/{recon.direction_a_total} "
+            "requirements matched"
+        )
+        print(f"Direction B:    {recon.direction_b_undocumented} undocumented repo settings")
+        print(f"Summary:        {recon.summary_counts}")
+    return 0
+
+
+def _cmd_inspect_config(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        run_dir = store.run_dir(args.run_id)
+    except PathValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    intel_path = run_dir / "repository_intelligence.json"
+    if not intel_path.is_file():
+        print(f"ERROR: repository_intelligence.json not found for {args.run_id!r}", file=sys.stderr)
+        return 1
+    report = RepositoryIntelligenceReport.model_validate(
+        json.loads(intel_path.read_text(encoding="utf-8"))
+    )
+    if args.json:
+        print(json.dumps(report.model_dump(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Run ID: {report.run_id} ({report.acquisition.resolved_commit[:12]})")
+        print(f"Config files ({len(report.config_files)}): {', '.join(report.config_files)}")
+        print(f"Extracted settings ({len(report.extracted_settings)}):")
+        for s in report.extracted_settings:
+            val_display = s.value if s.value is not None else (s.raw_expression or "<unresolved>")
+            print(
+                f"  - [{s.category_hint}] {s.key} = {val_display} "
+                f"({s.value_kind}, {s.evidence_state}) @ {s.line_locator}"
+            )
+    return 0
+
+
+def _cmd_audit_report(store: RunStore, args: argparse.Namespace) -> int:
+    try:
+        run_dir = store.run_dir(args.run_id)
+    except PathValidationError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    recon_path = run_dir / "reconciliation_report.json"
+    if not recon_path.is_file():
+        print(f"ERROR: reconciliation_report.json not found for {args.run_id!r}", file=sys.stderr)
+        return 1
+    recon = ReconciliationReport.model_validate(json.loads(recon_path.read_text(encoding="utf-8")))
+    if args.json:
+        print(json.dumps(recon.model_dump(), indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Reconciliation Report: {recon.run_id}")
+        print(f"Overall Status:        {recon.overall_status}")
+        print(f"Repository Commit:     {recon.repository_commit}")
+        print(f"Counts:                {recon.summary_counts}")
+        print("Findings:")
+        for item in recon.items:
+            print(
+                f"  - [{item.finding} | {item.resolution_status}] {item.setting_name}: "
+                f"paper={item.paper_value!r} code={item.code_value!r}"
+            )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``scientist`` CLI."""
     parser = _build_parser()
@@ -314,6 +513,14 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_validate(store, args)
     if args.command == "parse-paper":
         return _cmd_parse_paper(args)
+    if args.command == "inspect-repo":
+        return _cmd_inspect_repo(store, args)
+    if args.command == "audit-config":
+        return _cmd_audit_config(store, args)
+    if args.command == "inspect-config":
+        return _cmd_inspect_config(store, args)
+    if args.command == "audit-report":
+        return _cmd_audit_report(store, args)
 
     parser.print_help()
     return 2

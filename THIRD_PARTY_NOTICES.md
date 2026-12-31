@@ -48,6 +48,7 @@ repository:
 | [Ruff](https://github.com/astral-sh/ruff) | `>=0.6,<1` | Development linter & formatter | MIT |
 | [Hatchling](https://github.com/pypa/hatchling) | `>=1.25,<2` | Build backend | MIT |
 | [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf) | `>=2.4,<3` (optional extra `pdf-opendataloader`) | Local offline PDF parsing (`hybrid=None`; requires Java 11+) | Apache-2.0 (v2.0+) |
+| [PyYAML](https://github.com/yaml/pyyaml) | `>=6.0,<7` (optional extra `yaml`) | Safe YAML parsing (`yaml.safe_load` only) | MIT |
 
 OpenDataLoader PDF is Copyright 2025-2026 Hancom, Inc. (Apache License 2.0 for
 versions 2.0+). Its local Java CLI runs strictly offline in Scientist Bot with

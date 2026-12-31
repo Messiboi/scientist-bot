@@ -25,14 +25,21 @@ implemented and verified with automated tests.
   `DOMAIN_INTEGRATION_ROADMAP.md`, `docs/SCIENTIFIC_KNOWLEDGE_GRAPH.md`,
   `docs/INTEGRATION_POLICY.md`, `docs/RESEARCH_CASES.md`.
 
-## Milestone 3 — Read-Only Repository Intelligence & Reconciliation (Next)
-- Safe shallow cloning of pinned commits (never executes repo code).
-- Static AST + config parser (`.yaml`, `.toml`, `.json`, `argparse`) to extract
-  defaults and entry points.
-- Bidirectional paper-vs-code reconciliation producing `ConfigurationAudit` with
-  detected conflicts and missing hyperparameters.
+## Milestone 3 — Read-Only Repository Intelligence & Reconciliation (Complete)
+- Safe public GitHub HTTPS no-checkout acquisition (`GitHubRepoAcquirer`) with
+  immutable commit pinning, hook/filter/LFS/symlink/submodule disabling, and
+  configurable size/file limits.
+- Static-only parsers for Python AST, JSON, TOML, optional safe YAML (`PyYAML`),
+  INI/CFG (`interpolation=None`), and inert Jupyter notebooks.
+- Bidirectional paper-vs-code reconciliation (`reconcile_paper_and_repo`)
+  emitting `ConfigurationAudit`, `ReconciliationReport`, and `KnowledgeGraph`.
+- CLI commands: `inspect-repo`, `audit-config`, `inspect-config`, `audit-report`.
+- Reproducible synthetic paper/repo fixture proving malicious `setup.py` /
+  `install.sh` remain unexecuted.
+- Security/architecture docs: `docs/REPOSITORY_INTELLIGENCE.md`,
+  `docs/CONFIGURATION_RECONCILIATION.md`, `docs/UNTRUSTED_REPOSITORY_SECURITY.md`.
 
-## Milestone 4 — Model-Independent Reasoning Adapters
+## Milestone 4 — Model-Independent Reasoning Adapters (Next)
 - Plug in vendor-neutral `ModelProvider` implementations (local Ollama/vLLM,
   optional commercial APIs) strictly behind typed schemas and deterministic gates.
 

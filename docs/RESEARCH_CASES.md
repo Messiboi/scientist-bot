@@ -5,8 +5,13 @@ scientific papers** — not solely on synthetic fixtures.
 
 ## Status
 
-**No paper has been locked in yet.** Per project rules, neither Case A nor Case B
-will be selected until all five prerequisites are verified and documented:
+**No real paper has been locked in yet.** Milestone 3 provides a reproducible
+**synthetic** paper/repository pair (`src/scientist_bot/workflows/reconciliation_demo.py`)
+demonstrating match, conflict, missing requirement, undocumented default,
+computed/env-var ambiguity, and metric-definition detection.
+
+Per project rules, neither Case A nor Case B will be locked until all five
+prerequisites are verified and documented:
 
 1. **Legal paper access:** Open-access licence (e.g., CC-BY / CC0) confirmed.
 2. **Dataset availability & licence:** Public, anonymous or free non-KYC access;

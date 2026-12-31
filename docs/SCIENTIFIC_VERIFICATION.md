@@ -37,3 +37,10 @@ A core design rule of Scientist Bot is:
 6. **Synthetic disclosure enforcement:**
    Synthetic runs must set `is_synthetic=True` and include `"synthetic"` in the
    final report disclaimer.
+7. **Static repository reconciliation integrity:**
+   Static AST and config parsers distinguish `literal`, `computed_expression`,
+   `env_var`, `inherited`, and `unresolved` values, and distinguish `declared`
+   from `referenced` evidence states without claiming `confirmed_consumed`.
+   Ambiguous, conflicting, or unverified settings emit `needs_review` or
+   `unresolved` — never fabricated matches. Absence of static evidence is never
+   claimed as proof of runtime absence.

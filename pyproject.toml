@@ -36,6 +36,9 @@ dev = [
 pdf-opendataloader = [
     "opendataloader-pdf>=2.4,<3",
 ]
+yaml = [
+    "PyYAML>=6.0,<7",
+]
 # Future optional adapters (intentionally NOT installed in core):
 # pdf-docling = ["docling>=2.0"]
 # literature-paperqa = ["paper-qa>=5.0"]

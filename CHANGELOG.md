@@ -3,6 +3,27 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 3: Repository Intelligence & Reconciliation
+
+### Added
+- `GitHubRepoAcquirer`: safe public GitHub HTTPS no-checkout acquisition with
+  immutable commit pinning, hook/filter/LFS/symlink/submodule disabling, and
+  configurable size/file limits (`subprocess`, `shell=False`).
+- Safe static parsers: Python AST (`ast.parse` + `ast.literal_eval`), JSON,
+  TOML (`tomllib` / optional `tomli`), optional safe YAML (`PyYAML`,
+  `safe_load` only), INI/CFG (`interpolation=None`), and inert `.ipynb` cells.
+- `analyze_repository_directory`, `reconcile_paper_and_repo`, and
+  `build_reconciliation_knowledge_graph` under `scientist_bot.analysis`.
+- Synthetic paper/repository reconciliation pair demonstrating matches,
+  conflicts, missing requirements, undocumented defaults, computed/env-var
+  ambiguities, metric candidates, LFS pointers, symlinks, and unexecuted
+  malicious `setup.py`/`.sh` files.
+- CLI commands: `inspect-repo`, `audit-config`, `inspect-config`, `audit-report`.
+- Security & architecture docs: `docs/REPOSITORY_INTELLIGENCE.md`,
+  `docs/CONFIGURATION_RECONCILIATION.md`, `docs/UNTRUSTED_REPOSITORY_SECURITY.md`.
+- Upgraded CI `actions/setup-java` from `v4` to `v5` and added optional `yaml`
+  extra verification to the `pdf-integration` job.
+
 ## [Unreleased] — Milestone 2: Paper Intelligence & Zero-Cost Governance
 
 ### Added

@@ -52,18 +52,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Install package with optional OpenDataLoader PDF extra
+      - name: Install package with optional OpenDataLoader PDF and YAML extras
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,pdf-opendataloader]"
+          python -m pip install -e ".[dev,pdf-opendataloader,yaml]"
 
       - name: Run optional PDF integration tests
         run: pytest -m pdf_integration -v
+
+      - name: Run YAML safe parsing test with PyYAML installed
+        run: pytest tests/test_config_parsers.py -k yaml -v
 
       - name: Run CLI parse-paper demo and verify fabricated quote rejection
         run: |

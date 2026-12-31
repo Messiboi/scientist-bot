@@ -95,3 +95,15 @@ proprietary SDK lock-in), and auditable provenance.
 - **Decision:** Conceptual reference only (MIT license verified). Reject its
   mandatory LangChain/LangGraph/OpenAI dependencies and do not vendor code in
   v0.1.
+
+### 9. `PyYAML` (Optional Milestone 3 Safe Config Parser)
+- **License:** MIT
+- **Dependencies:** Zero required runtime dependencies.
+- **Decision:** Optional extra (`yaml = ["PyYAML>=6.0,<7"]`) invoked strictly via
+  `yaml.safe_load`; never mandatory for core installs.
+
+### 10. System `git` Executable (External CLI)
+- **License:** GPL-2.0 (invoked as external subprocess, never linked or redistributed).
+- **Decision:** Preferred over `GitPython` to avoid adding an extra dependency
+  and to retain explicit control over `-c` safety flags, `--filter=blob:none`,
+  `--no-checkout`, `core.hooksPath=/dev/null`, and `shell=False`.
