@@ -1,13 +1,14 @@
-"""Reusable metadata-only Posit Package Manager (PPM) provenance query tool.
+"""Reusable metadata-only Posit Package Manager (PPM) provenance & compatibility tool.
 
 Guarantees:
-- Queries public PPM metadata endpoints ONLY (JSON API & plain-text PACKAGES index).
+- Queries public PPM metadata endpoints ONLY (JSON API, plain-text PACKAGES, HTTP HEAD).
 - NEVER downloads package archives (.tar.gz, .tgz, .zip) or Docker image layers.
-- Resolves requested dates against actual PPM transaction-dates (nearest-earlier rule)
-  and records requested date separately from actual resolved snapshot date/transaction ID.
-- Computes SHA-256 directly over raw PACKAGES metadata bytes.
-- Separates hard runtime dependencies (Depends, Imports, LinkingTo) from optional Suggests.
-- Produces deterministic, sorted JSON output.
+- Resolves requested dates against actual PPM transaction-dates (nearest-earlier rule).
+- Parses structured dependency constraints (package, operator, version, field, condition)
+  and validates package and R 4.5.0 version compatibility without guessing bundled
+  base/recommended package versions.
+- Separates deterministic ``canonical_data`` (+ ``canonical_sha256``) from volatile
+  ``retrieval_metadata`` (timestamps, HTTP status, headers, URLs).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_PPM_BASE = "https://packagemanager.posit.co"
+DEFAULT_TARGET_R_VERSION = "4.5.0"
 BASE_R_PKGS = frozenset(
     {
         "R",
@@ -78,11 +80,68 @@ _CAPTURE_HEADER_KEYS = (
     "cache-control",
     "x-rspm-snapshot-date",
     "x-package-manager-snapshot",
+    "x-package-type",
+    "x-package-binary-tag",
+    "x-repository-type",
 )
+_DEP_CONSTRAINT_RE = re.compile(
+    r"^([A-Za-z][A-Za-z0-9._]*)\s*(?:\(\s*(>=|<=|==|>|<|!=)\s*([0-9][0-9A-Za-z._-]*)\s*\))?$"
+)
+_PLATFORM_HINT_RE = re.compile(r"\b(windows|win32|win64|macos|darwin|unix|linux|solaris)\b", re.I)
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def sha256_canonical_json(payload: Any) -> str:
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+    ).encode("utf-8")
+    return sha256_bytes(encoded)
+
+
+def parse_r_version_tuple(version: str) -> tuple[int, ...]:
+    """Parse an R numeric version (`.` or `-` separators) into integer components."""
+    cleaned = version.strip()
+    if not re.fullmatch(r"\d+(?:[.-]\d+)*", cleaned):
+        raise ValueError(f"Unsupported non-numeric R version string: {version!r}")
+    return tuple(int(part) for part in re.split(r"[.-]", cleaned))
+
+
+def compare_r_versions(actual: str, required: str) -> int:
+    """Compare two R versions: returns -1 if actual < required, 0 if equal, +1 if >."""
+    a = list(parse_r_version_tuple(actual))
+    b = list(parse_r_version_tuple(required))
+    max_len = max(len(a), len(b))
+    a.extend([0] * (max_len - len(a)))
+    b.extend([0] * (max_len - len(b)))
+    if a < b:
+        return -1
+    if a > b:
+        return 1
+    return 0
+
+
+def evaluate_version_constraint(actual: str, operator: str, required: str) -> bool:
+    cmp = compare_r_versions(actual, required)
+    if operator == ">=":
+        return cmp >= 0
+    if operator == ">":
+        return cmp > 0
+    if operator == "<=":
+        return cmp <= 0
+    if operator == "<":
+        return cmp < 0
+    if operator == "==":
+        return cmp == 0
+    if operator == "!=":
+        return cmp != 0
+    raise ValueError(f"Unsupported version comparison operator: {operator!r}")
 
 
 def parse_dcf_packages(text: str) -> dict[str, dict[str, str]]:
@@ -108,27 +167,56 @@ def parse_dcf_packages(text: str) -> dict[str, dict[str, str]]:
     return dict(sorted(packages.items()))
 
 
-def parse_dep_names(raw: str | None) -> list[str]:
-    """Extract sorted unique package names from a DCF Depends/Imports/LinkingTo/Suggests field."""
-    if not raw:
-        return []
-    names: set[str] = set()
+def parse_dependency_constraints(
+    raw: str | None, *, field: str
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Parse DCF dependency field preserving operator, version, field, and raw expression."""
+    if not raw or not raw.strip():
+        return [], []
+    parsed: list[dict[str, Any]] = []
+    unresolved_conditions: list[dict[str, str]] = []
     for part in raw.split(","):
-        tok = part.strip().split("(", 1)[0].strip()
-        if tok:
-            names.add(tok)
-    return sorted(names)
+        expr = part.strip()
+        if not expr:
+            continue
+        platform_match = _PLATFORM_HINT_RE.search(expr)
+        platform_cond = platform_match.group(1).lower() if platform_match else None
+        match = _DEP_CONSTRAINT_RE.fullmatch(expr)
+        if not match:
+            unresolved_conditions.append(
+                {
+                    "field": field,
+                    "raw_expression": expr,
+                    "reason": "unsupported or conditional dependency syntax",
+                }
+            )
+            continue
+        pkg, op, req_ver = match.group(1), match.group(2), match.group(3)
+        parsed.append(
+            {
+                "package": pkg,
+                "operator": op,
+                "required_version": req_ver,
+                "raw_expression": expr,
+                "field": field,
+                "platform_condition": platform_cond,
+            }
+        )
+    parsed.sort(key=lambda r: (r["field"], r["package"], r["raw_expression"]))
+    unresolved_conditions.sort(key=lambda r: (r["field"], r["raw_expression"]))
+    return parsed, unresolved_conditions
+
+
+def parse_dep_names(raw: str | None) -> list[str]:
+    """Extract sorted unique package names from a DCF dependency field."""
+    constraints, _ = parse_dependency_constraints(raw, field="generic")
+    return sorted({c["package"] for c in constraints})
 
 
 def resolve_nearest_earlier_snapshot(
     requested_date: str, transaction_dates: list[dict[str, Any]]
 ) -> dict[str, Any] | None:
-    """Apply PPM nearest-earlier resolution over ``transaction-dates`` API entries.
-
-    Each entry is expected to hold ``date`` (YYYY-MM-DD or ISO timestamp) and
-    ``id`` / ``transaction_id``. Returns ``None`` if no snapshot exists on or before
-    ``requested_date``.
-    """
+    """Apply PPM nearest-earlier resolution over ``transaction-dates`` API entries."""
     eligible: list[tuple[str, int | str | None, dict[str, Any]]] = []
     for item in transaction_dates:
         raw_date = str(item.get("date") or item.get("Date") or "")
@@ -142,7 +230,6 @@ def resolve_nearest_earlier_snapshot(
             eligible.append((date_key, tx_id, item))
     if not eligible:
         return None
-    # Pick latest date, breaking ties by highest integer transaction id if available.
     eligible.sort(key=lambda pair: (pair[0], int(pair[1]) if str(pair[1]).isdigit() else -1))
     best_date, best_tx, raw_item = eligible[-1]
     return {
@@ -158,12 +245,18 @@ def resolve_runtime_closure(
     dcf: dict[str, dict[str, str]],
     roots: list[str],
     *,
+    target_r_version: str = DEFAULT_TARGET_R_VERSION,
     base_pkgs: frozenset[str] = BASE_R_PKGS,
+    known_base_versions: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Compute hard runtime closure (Depends, Imports, LinkingTo); keep Suggests separate."""
+    """Compute hard runtime closure and structured version/R compatibility report."""
+    known_base = known_base_versions or {}
     resolved: dict[str, dict[str, Any]] = {}
     missing: set[str] = set()
     suggests_only: set[str] = set()
+    all_constraints: list[tuple[str, dict[str, Any]]] = []
+    unresolved_conditions: list[dict[str, str]] = []
+    platform_restrictions: list[dict[str, str]] = []
     queue = list(roots)
 
     while queue:
@@ -174,25 +267,155 @@ def resolve_runtime_closure(
         if info is None:
             missing.add(pkg)
             continue
-        deps = parse_dep_names(info.get("Depends"))
-        imports = parse_dep_names(info.get("Imports"))
-        linking_to = parse_dep_names(info.get("LinkingTo"))
-        suggests = parse_dep_names(info.get("Suggests"))
-        suggests_only.update(s for s in suggests if s not in base_pkgs)
 
-        hard_deps = sorted(set(deps + imports + linking_to))
+        os_type = info.get("OS_type")
+        if os_type:
+            platform_restrictions.append({"package": pkg, "os_type": os_type})
+
+        field_constraints: dict[str, list[dict[str, Any]]] = {}
+        hard_dep_names: set[str] = set()
+        for field in ("Depends", "Imports", "LinkingTo"):
+            items, unres = parse_dependency_constraints(info.get(field), field=field)
+            field_constraints[field.lower()] = items
+            for u in unres:
+                unresolved_conditions.append({"owner": pkg, **u})
+            for item in items:
+                all_constraints.append((pkg, item))
+                if item["platform_condition"]:
+                    platform_restrictions.append(
+                        {
+                            "package": pkg,
+                            "field": field,
+                            "condition": item["raw_expression"],
+                        }
+                    )
+                dep_name = item["package"]
+                if dep_name not in base_pkgs:
+                    hard_dep_names.add(dep_name)
+
+        suggests_items, _ = parse_dependency_constraints(info.get("Suggests"), field="Suggests")
+        suggests_only.update(s["package"] for s in suggests_items if s["package"] not in base_pkgs)
+
         resolved[pkg] = {
             "version": info.get("Version"),
             "license": info.get("License"),
             "needs_compilation": info.get("NeedsCompilation"),
-            "depends": deps,
-            "imports": imports,
-            "linking_to": linking_to,
-            "suggests": suggests,
+            "os_type": os_type,
+            "depends": sorted({c["package"] for c in field_constraints["depends"]}),
+            "imports": sorted({c["package"] for c in field_constraints["imports"]}),
+            "linking_to": sorted({c["package"] for c in field_constraints["linkingto"]}),
+            "suggests": sorted({c["package"] for c in suggests_items}),
+            "constraints": (
+                field_constraints["depends"]
+                + field_constraints["imports"]
+                + field_constraints["linkingto"]
+            ),
         }
-        for dep in hard_deps:
+        for dep in sorted(hard_dep_names):
             if dep not in resolved and dep not in base_pkgs:
                 queue.append(dep)
+
+    # Validate every parsed constraint deterministically.
+    satisfied_count = 0
+    version_conflicts: list[dict[str, Any]] = []
+    r_incompatibilities: list[dict[str, Any]] = []
+    unverified_base_constraints: list[dict[str, Any]] = []
+
+    for owner, c in sorted(
+        all_constraints, key=lambda x: (x[0], x[1]["field"], x[1]["raw_expression"])
+    ):
+        dep_pkg = c["package"]
+        op = c["operator"]
+        req_ver = c["required_version"]
+        if op is None or req_ver is None:
+            continue
+        if dep_pkg == "R":
+            try:
+                ok = evaluate_version_constraint(target_r_version, op, req_ver)
+            except ValueError as exc:
+                unresolved_conditions.append(
+                    {
+                        "owner": owner,
+                        "field": c["field"],
+                        "raw_expression": c["raw_expression"],
+                        "reason": str(exc),
+                    }
+                )
+                continue
+            if ok:
+                satisfied_count += 1
+            else:
+                r_incompatibilities.append(
+                    {
+                        "owner": owner,
+                        "field": c["field"],
+                        "constraint": c["raw_expression"],
+                        "target_r_version": target_r_version,
+                    }
+                )
+            continue
+
+        if dep_pkg in base_pkgs:
+            if dep_pkg in known_base:
+                actual_ver = known_base[dep_pkg]
+                ok = evaluate_version_constraint(actual_ver, op, req_ver)
+                if ok:
+                    satisfied_count += 1
+                else:
+                    version_conflicts.append(
+                        {
+                            "owner": owner,
+                            "dependency": dep_pkg,
+                            "field": c["field"],
+                            "constraint": c["raw_expression"],
+                            "actual_version": actual_ver,
+                            "source": "known_base_versions",
+                        }
+                    )
+            else:
+                unverified_base_constraints.append(
+                    {
+                        "owner": owner,
+                        "dependency": dep_pkg,
+                        "field": c["field"],
+                        "constraint": c["raw_expression"],
+                        "reason": (
+                            "bundled R 4.5.0 base/recommended version not verified "
+                            "from image metadata"
+                        ),
+                    }
+                )
+            continue
+
+        dep_entry = resolved.get(dep_pkg)
+        if dep_entry is None or not dep_entry.get("version"):
+            continue
+        actual_ver = str(dep_entry["version"])
+        try:
+            ok = evaluate_version_constraint(actual_ver, op, req_ver)
+        except ValueError as exc:
+            unresolved_conditions.append(
+                {
+                    "owner": owner,
+                    "field": c["field"],
+                    "raw_expression": c["raw_expression"],
+                    "reason": str(exc),
+                }
+            )
+            continue
+        if ok:
+            satisfied_count += 1
+        else:
+            version_conflicts.append(
+                {
+                    "owner": owner,
+                    "dependency": dep_pkg,
+                    "field": c["field"],
+                    "constraint": c["raw_expression"],
+                    "actual_version": actual_ver,
+                    "source": "cran_snapshot",
+                }
+            )
 
     resolved_sorted = dict(sorted(resolved.items()))
     suggests_not_required = sorted(suggests_only - set(resolved_sorted.keys()))
@@ -206,30 +429,55 @@ def resolve_runtime_closure(
 
     return {
         "direct_roots": sorted(roots),
+        "target_r_version": target_r_version,
         "dependency_fields_used": ["Depends", "Imports", "LinkingTo"],
         "optional_field_tracked_separately": "Suggests",
         "package_count": len(resolved_sorted),
         "compiled_count": compiled_count,
         "missing_non_base": sorted(missing),
+        "constraints_evaluated_total": satisfied_count
+        + len(version_conflicts)
+        + len(r_incompatibilities),
+        "constraints_satisfied": satisfied_count,
+        "version_conflicts": version_conflicts,
+        "r_incompatibilities": r_incompatibilities,
+        "unverified_base_constraints": unverified_base_constraints,
+        "platform_restrictions": sorted(
+            platform_restrictions, key=lambda x: (x["package"], str(x))
+        ),
+        "unresolved_conditions": unresolved_conditions,
         "license_counts": dict(sorted(license_counts.items())),
         "suggests_excluded_count": len(suggests_not_required),
-        "suggests_excluded_sample": suggests_not_required[:25],
         "packages": resolved_sorted,
     }
 
 
-def _http_get_bytes(url: str, *, timeout: int = 30) -> tuple[int, dict[str, str], bytes, str]:
+def classify_binary_head_headers(headers: dict[str, str], *, http_status: int) -> str:
+    """Classify ARM64 binary availability from HTTP HEAD metadata headers only."""
+    if http_status != 200:
+        return "unknown_unverified"
+    pkg_type = headers.get("x-package-type", "").strip().lower()
+    bin_tag = headers.get("x-package-binary-tag", "").strip().lower()
+    if pkg_type == "binary" and "arm64" in bin_tag:
+        return "confirmed_binary"
+    if pkg_type == "source":
+        return "confirmed_source_fallback"
+    return "unknown_unverified"
+
+
+def _http_request(
+    url: str, *, method: str = "GET", timeout: int = 30, user_agent: str | None = None
+) -> tuple[int, dict[str, str], bytes, str]:
     if not url.startswith("https://"):
         raise ValueError(f"Only HTTPS metadata URLs are permitted: {url!r}")
+    ua = user_agent or "scientist-bot-metadata-preflight/0.2 (no-archive-download)"
     req = urllib.request.Request(  # noqa: S310
         url,
-        headers={
-            "User-Agent": "scientist-bot-metadata-preflight/0.1 (no-archive-download)",
-            "Accept": "application/json, text/plain, */*",
-        },
+        method=method,
+        headers={"User-Agent": ua, "Accept": "application/json, text/plain, */*"},
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        raw = resp.read()
+        raw = b"" if method == "HEAD" else resp.read()
         hdrs = {
             k.lower(): v
             for k, v in resp.headers.items()
@@ -238,162 +486,94 @@ def _http_get_bytes(url: str, *, timeout: int = 30) -> tuple[int, dict[str, str]
         return resp.status, dict(sorted(hdrs.items())), raw, resp.geturl()
 
 
-def fetch_transaction_dates(base_url: str = DEFAULT_PPM_BASE) -> dict[str, Any]:
-    """Query PPM's public transaction-dates endpoint for the ``cran`` repository."""
-    for path in (
-        "/__api__/repos/cran/transaction-dates",
-        "/__api__/repos/1/transaction-dates",
-    ):
-        url = f"{base_url.rstrip('/')}{path}"
-        try:
-            status, hdrs, raw, final_url = _http_get_bytes(url)
-            parsed = json.loads(raw.decode("utf-8"))
-            if isinstance(parsed, list):
-                return {
-                    "status": status,
-                    "url": url,
-                    "final_url": final_url,
-                    "headers": hdrs,
-                    "raw_sha256": sha256_bytes(raw),
-                    "entry_count": len(parsed),
-                    "entries": parsed,
-                }
-        except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError) as exc:
-            last_error = f"{url}: {exc}"
-            continue
-    return {"status": "unavailable", "error": last_error}
-
-
-def query_snapshot_metadata(
+def build_snapshot_provenance_record(
     *,
     requested_date: str,
-    resolved_snapshot: dict[str, Any] | None,
+    resolved_date: str,
+    exact_match: bool,
+    raw_packages_bytes: bytes,
     target_pkgs: list[str],
-    base_url: str = DEFAULT_PPM_BASE,
-    save_raw_dir: Path | None = None,
-    check_arm64_binary: bool = True,
+    target_r_version: str = DEFAULT_TARGET_R_VERSION,
+    retrieval_metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Query PACKAGES metadata for one resolved snapshot and optionally ARM64 binary index."""
-    query_ref = (
-        str(resolved_snapshot["resolved_date"]) if resolved_snapshot is not None else requested_date
-    )
-    src_url = f"{base_url.rstrip('/')}/cran/{query_ref}/src/contrib/PACKAGES"
-    retrieved_at = datetime.now(timezone.utc).isoformat()
-    result: dict[str, Any] = {
+    """Produce separate deterministic ``canonical_data`` (+ SHA-256) and volatile metadata."""
+    dcf = parse_dcf_packages(raw_packages_bytes.decode("utf-8", errors="strict"))
+    closure = resolve_runtime_closure(dcf, target_pkgs, target_r_version=target_r_version)
+    canonical_data: dict[str, Any] = {
         "requested_date": requested_date,
-        "resolution": resolved_snapshot,
-        "retrieved_at_utc": retrieved_at,
-        "source_index_url": src_url,
-        "parsing_method": "stdlib DCF paragraph parser (parse_dcf_packages)",
-    }
-
-    try:
-        status, hdrs, raw, final_url = _http_get_bytes(src_url)
-        raw_sha = sha256_bytes(raw)
-        if save_raw_dir is not None:
-            save_raw_dir.mkdir(parents=True, exist_ok=True)
-            (save_raw_dir / f"cran_{query_ref}_src_PACKAGES").write_bytes(raw)
-        dcf = parse_dcf_packages(raw.decode("utf-8", errors="strict"))
-        result["http_status"] = status
-        result["final_url"] = final_url
-        result["response_headers"] = hdrs
-        result["raw_bytes"] = len(raw)
-        result["raw_sha256"] = raw_sha
-        result["total_cran_packages"] = len(dcf)
-        result["direct_packages"] = {
+        "resolved_date": resolved_date,
+        "exact_match": exact_match,
+        "raw_packages_sha256": sha256_bytes(raw_packages_bytes),
+        "raw_packages_bytes": len(raw_packages_bytes),
+        "total_cran_packages": len(dcf),
+        "target_r_version": target_r_version,
+        "direct_packages": {
             p: {
                 "version": dcf[p].get("Version") if p in dcf else None,
                 "license": dcf[p].get("License") if p in dcf else None,
                 "needs_compilation": dcf[p].get("NeedsCompilation") if p in dcf else None,
             }
             for p in sorted(target_pkgs)
-        }
-        result["runtime_closure"] = resolve_runtime_closure(dcf, target_pkgs)
-    except Exception as exc:
-        result["error"] = str(exc)
-        return result
-
-    if check_arm64_binary:
-        arm64_urls = [
-            f"{base_url.rstrip('/')}/cran/{query_ref}/bin/linux/noble-aarch64/4.5/src/contrib/PACKAGES",
-            f"{base_url.rstrip('/')}/cran/{query_ref}/bin/linux/noble-aarch64/4.5/PACKAGES",
-        ]
-        arm64_checks: list[dict[str, Any]] = []
-        for bin_url in arm64_urls:
-            try:
-                b_status, b_hdrs, b_raw, b_final = _http_get_bytes(bin_url)
-                b_sha = sha256_bytes(b_raw)
-                if save_raw_dir is not None:
-                    safe_name = bin_url.rsplit("/", 2)[-2] + "_PACKAGES"
-                    (save_raw_dir / f"noble_arm64_{query_ref}_{safe_name}").write_bytes(b_raw)
-                b_dcf = parse_dcf_packages(b_raw.decode("utf-8", errors="strict"))
-                bin_pkgs = sorted(p for p in result["runtime_closure"]["packages"] if p in b_dcf)
-                arm64_checks.append(
-                    {
-                        "url": bin_url,
-                        "final_url": b_final,
-                        "http_status": b_status,
-                        "headers": b_hdrs,
-                        "raw_bytes": len(b_raw),
-                        "raw_sha256": b_sha,
-                        "total_binary_packages": len(b_dcf),
-                        "closure_packages_present": len(bin_pkgs),
-                        "closure_packages_missing": sorted(
-                            set(result["runtime_closure"]["packages"]) - set(bin_pkgs)
-                        ),
-                        "direct_binary_versions": {
-                            p: b_dcf[p].get("Version") if p in b_dcf else None
-                            for p in sorted(target_pkgs)
-                        },
-                    }
-                )
-                break
-            except Exception as exc:
-                arm64_checks.append({"url": bin_url, "error": str(exc)})
-        result["arm64_binary_check"] = arm64_checks
-    return result
+        },
+        "runtime_closure": closure,
+    }
+    return {
+        "canonical_data": canonical_data,
+        "canonical_sha256": sha256_canonical_json(canonical_data),
+        "retrieval_metadata": retrieval_metadata or {},
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Metadata-only PPM provenance resolver (no archive downloads)."
+        description="Metadata-only PPM provenance & compatibility resolver (no archive downloads)."
     )
     parser.add_argument(
-        "--dates",
-        nargs="+",
-        default=["2025-12-15", "2026-01-29", "2026-07-28"],
-        help="Requested snapshot dates (YYYY-MM-DD).",
-    )
-    parser.add_argument(
-        "--save-raw-dir",
+        "--raw-packages-file",
         type=Path,
         default=None,
-        help="Optional directory OUTSIDE Git to save raw PACKAGES metadata bytes.",
+        help="Offline mode: analyze an already-saved PACKAGES file without network access.",
+    )
+    parser.add_argument(
+        "--date",
+        default="2026-01-29",
+        help="Snapshot date label for --raw-packages-file mode.",
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
-        help="Optional path to write deterministic JSON provenance output.",
+        help="Optional path to write deterministic JSON output.",
     )
     args = parser.parse_args(argv)
 
-    tx_info = fetch_transaction_dates()
-    tx_entries = tx_info.get("entries", []) if isinstance(tx_info.get("entries"), list) else []
-    payload: dict[str, Any] = {
-        "tool": "scripts/query_ppm_provenance.py",
-        "metadata_only": True,
-        "archives_downloaded": False,
-        "transaction_dates_endpoint": {k: v for k, v in tx_info.items() if k != "entries"},
-        "snapshots": {},
-    }
-    for req_date in args.dates:
-        resolved = resolve_nearest_earlier_snapshot(req_date, tx_entries) if tx_entries else None
-        payload["snapshots"][req_date] = query_snapshot_metadata(
-            requested_date=req_date,
-            resolved_snapshot=resolved,
+    if args.raw_packages_file is not None:
+        raw = args.raw_packages_file.read_bytes()
+        payload = build_snapshot_provenance_record(
+            requested_date=args.date,
+            resolved_date=args.date,
+            exact_match=True,
+            raw_packages_bytes=raw,
             target_pkgs=DEFAULT_TARGET_PKGS,
-            save_raw_dir=args.save_raw_dir,
+            retrieval_metadata={"mode": "offline_cached_file", "file": args.raw_packages_file.name},
+        )
+    else:
+        url = f"{DEFAULT_PPM_BASE}/cran/{args.date}/src/contrib/PACKAGES"
+        status, hdrs, raw, final_url = _http_request(url)
+        payload = build_snapshot_provenance_record(
+            requested_date=args.date,
+            resolved_date=args.date,
+            exact_match=False,
+            raw_packages_bytes=raw,
+            target_pkgs=DEFAULT_TARGET_PKGS,
+            retrieval_metadata={
+                "mode": "live_metadata_query",
+                "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
+                "http_status": status,
+                "url": url,
+                "final_url": final_url,
+                "headers": hdrs,
+            },
         )
 
     rendered = json.dumps(payload, indent=2, sort_keys=True) + "\n"

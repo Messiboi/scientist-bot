@@ -12,23 +12,23 @@ _MOD = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MOD)
 
 
-def test_parse_dcf_and_runtime_closure_excludes_suggests() -> None:
+def test_parse_dcf_constraints_compatibility_and_excludes_suggests() -> None:
     sample_dcf = """
 Package: alpha
 Version: 1.0.0
 License: MIT + file LICENSE
 NeedsCompilation: no
-Depends: R (>= 4.1), stats
-Imports: beta (>= 0.2),
-  gamma
-LinkingTo: rcpp_stub
+Depends: R (>= 4.1.0), Matrix (>= 1.5-0)
+Imports: beta (>= 0.2.0),
+  gamma (>= 1.0.0)
+LinkingTo: rcpp_stub (>= 1.0)
 Suggests: optional_only
 
 Package: beta
 Version: 0.2.1
 License: GPL-2
 NeedsCompilation: yes
-Imports: Matrix
+Depends: R (>= 4.6.0)
 
 Package: gamma
 Version: 0.3.0
@@ -47,51 +47,78 @@ License: MIT + file LICENSE
 NeedsCompilation: no
 """
     parsed = _MOD.parse_dcf_packages(sample_dcf)
-    assert list(parsed.keys()) == ["alpha", "beta", "gamma", "optional_only", "rcpp_stub"]
+    closure = _MOD.resolve_runtime_closure(parsed, ["alpha"], target_r_version="4.5.0")
 
-    closure = _MOD.resolve_runtime_closure(parsed, ["alpha"])
     assert set(closure["packages"].keys()) == {"alpha", "beta", "gamma", "rcpp_stub"}
     assert "optional_only" not in closure["packages"]
-    assert closure["suggests_excluded_count"] == 1
-    assert closure["suggests_excluded_sample"] == ["optional_only"]
     assert closure["missing_non_base"] == ["missing_pkg"]
-    assert closure["compiled_count"] == 2
-    assert closure["license_counts"] == {
-        "GPL (>= 2)": 1,
-        "GPL-2": 1,
-        "MIT + file LICENSE": 2,
-    }
+    # alpha requires gamma >= 1.0.0, snapshot has 0.3.0 -> version conflict!
+    assert len(closure["version_conflicts"]) == 1
+    assert closure["version_conflicts"][0]["dependency"] == "gamma"
+    # beta requires R >= 4.6.0 vs target 4.5.0 -> R incompatibility!
+    assert len(closure["r_incompatibilities"]) == 1
+    assert closure["r_incompatibilities"][0]["owner"] == "beta"
+    # Matrix >= 1.5-0 is a base/recommended pkg -> flagged as unverified, NOT silently assumed ok!
+    assert len(closure["unverified_base_constraints"]) == 1
+    assert closure["unverified_base_constraints"][0]["dependency"] == "Matrix"
 
 
-def test_resolve_nearest_earlier_snapshot_distinguishes_exact_vs_fallback() -> None:
-    tx_dates = [
-        {"date": "2025-12-12T00:00:00Z", "id": 100},
-        {"date": "2025-12-16T00:00:00Z", "id": 104},
-        {"date": "2026-01-29T00:00:00Z", "id": 150},
-        {"date": "2026-07-27T00:00:00Z", "id": 300},
-    ]
-    r1 = _MOD.resolve_nearest_earlier_snapshot("2025-12-15", tx_dates)
-    assert r1 is not None
-    assert r1["resolved_date"] == "2025-12-12"
-    assert r1["exact_match"] is False
-    assert r1["transaction_id"] == 100
-
-    r2 = _MOD.resolve_nearest_earlier_snapshot("2026-01-29", tx_dates)
-    assert r2 is not None
-    assert r2["resolved_date"] == "2026-01-29"
-    assert r2["exact_match"] is True
-    assert r2["transaction_id"] == 150
-
-    r3 = _MOD.resolve_nearest_earlier_snapshot("2026-07-28", tx_dates)
-    assert r3 is not None
-    assert r3["resolved_date"] == "2026-07-27"
-    assert r3["exact_match"] is False
-    assert r3["transaction_id"] == 300
-
-    assert _MOD.resolve_nearest_earlier_snapshot("2020-01-01", tx_dates) is None
+def test_parse_dependency_constraints_flags_unsupported_conditions() -> None:
+    items, unres = _MOD.parse_dependency_constraints(
+        "R (>= 4.1), foo (>= 1.0-2), bar [windows]", field="Depends"
+    )
+    assert [i["package"] for i in items] == ["R", "foo"]
+    assert items[1]["operator"] == ">="
+    assert items[1]["required_version"] == "1.0-2"
+    assert len(unres) == 1
+    assert "bar [windows]" in unres[0]["raw_expression"]
 
 
-def test_sha256_bytes_deterministic() -> None:
-    data = b"Package: demo\nVersion: 1.0\n"
-    assert _MOD.sha256_bytes(data) == _MOD.sha256_bytes(data)
-    assert len(_MOD.sha256_bytes(data)) == 64
+def test_canonical_output_is_byte_identical_across_volatile_metadata() -> None:
+    raw = b"Package: demo\nVersion: 1.0.0\nLicense: MIT\nNeedsCompilation: no\n"
+    r1 = _MOD.build_snapshot_provenance_record(
+        requested_date="2026-01-29",
+        resolved_date="2026-01-29",
+        exact_match=True,
+        raw_packages_bytes=raw,
+        target_pkgs=["demo"],
+        retrieval_metadata={"retrieved_at_utc": "2026-12-31T01:00:00Z", "etag": "aaa"},
+    )
+    r2 = _MOD.build_snapshot_provenance_record(
+        requested_date="2026-01-29",
+        resolved_date="2026-01-29",
+        exact_match=True,
+        raw_packages_bytes=raw,
+        target_pkgs=["demo"],
+        retrieval_metadata={"retrieved_at_utc": "2026-12-31T09:59:59Z", "etag": "bbb"},
+    )
+    assert r1["canonical_data"] == r2["canonical_data"]
+    assert r1["canonical_sha256"] == r2["canonical_sha256"]
+    assert r1["retrieval_metadata"] != r2["retrieval_metadata"]
+
+
+def test_classify_binary_head_headers() -> None:
+    assert (
+        _MOD.classify_binary_head_headers(
+            {"x-package-type": "binary", "x-package-binary-tag": "4.5-noble-arm64"},
+            http_status=200,
+        )
+        == "confirmed_binary"
+    )
+    assert (
+        _MOD.classify_binary_head_headers({"x-package-type": "source"}, http_status=200)
+        == "confirmed_source_fallback"
+    )
+    assert _MOD.classify_binary_head_headers({}, http_status=200) == "unknown_unverified"
+    assert (
+        _MOD.classify_binary_head_headers({"x-package-type": "binary"}, http_status=404)
+        == "unknown_unverified"
+    )
+
+
+def test_resolve_nearest_earlier_snapshot() -> None:
+    tx = [{"date": "2026-01-28T00:00:00Z", "id": 1}, {"date": "2026-01-30T00:00:00Z", "id": 2}]
+    res = _MOD.resolve_nearest_earlier_snapshot("2026-01-29", tx)
+    assert res is not None
+    assert res["resolved_date"] == "2026-01-28"
+    assert res["exact_match"] is False

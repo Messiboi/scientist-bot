@@ -3,6 +3,26 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.6: Compatibility & Binary Availability Verification
+
+### Added / Updated
+- Upgraded `scripts/query_ppm_provenance.py` with structured dependency
+  constraint parsing (`Depends`/`Imports`/`LinkingTo`, R `4.5.0` validation,
+  honest `unverified_base_constraints` tracking), HTTP `HEAD` binary-header
+  classification, and separate deterministic `canonical_data` / `canonical_sha256`
+  vs. volatile `retrieval_metadata`.
+- Verified `2026-01-29` (`346/346` satisfied, `0` conflicts/missing/R-incompat;
+  `1` unverified base constraint `glmnet -> Matrix >= 1.0-6`) and `2026-07-28`
+  (`345/345` satisfied).
+- Confirmed via `HTTP HEAD` (zero archives downloaded) that all `118/118`
+  packages in the `2026-01-29` closure return `X-Package-Type: binary` and
+  `X-Package-Binary-Tag: 4.5-noble-arm64`.
+- Verified Ubuntu Noble `20260129T000000Z` ARM64 metadata (`4/4` suites,
+  `14/14` requested OS packages resolvable; `libfreetype6-dev` provided by
+  `libfreetype-dev 2.13.2+dfsg-1build3`) and documented proposed Deb822 config.
+- Expanded offline unit tests in `tests/test_ppm_provenance.py`; kept all
+  approval JSON statuses strictly `pending`.
+
 ## [Unreleased] — Milestone 4D.5: Exact Snapshot Resolution & Reproducible Evidence
 
 ### Added / Updated

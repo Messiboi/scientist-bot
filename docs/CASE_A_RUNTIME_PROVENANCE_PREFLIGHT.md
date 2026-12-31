@@ -458,3 +458,85 @@ Pinned `R Script.R` (`SHA-256: 2eabc8510fad73825caef2ea124e51b7ebc671ac7b8405407
   3. Explicit human approval of `rocker/r-ver@sha256:ae8a036c8be27c2f0f950a57885bae426a8baa1002e9992848998cf33d32e7d9` and `snapshot.ubuntu.com` timestamp (`20260129T000000Z`).
   4. Human review & hash-binding of the derived wrapper diff and exact dataset file (canonical `wdbc.data` vs. derived headered CSV + verified `DatasetComparisonReport`).
   5. Signing all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) and freezing the target.
+---
+
+## 9. Milestone 4D.6 — Compatibility Verification, `HEAD` Binary Proof & Ubuntu Snapshot Completeness
+
+> **Important distinction:** Metadata compatibility (`346/346` satisfied, `118/118` `HEAD` binary headers, `14/14` apt packages resolvable) does **NOT** prove a container build or R package load has succeeded. No installation or execution has occurred.
+
+### 9.1 Structured Dependency Constraint & R `4.5.0` Compatibility Report
+
+Evaluated offline via upgraded [scripts/query_ppm_provenance.py](../scripts/query_ppm_provenance.py) (separating deterministic `canonical_data` + `canonical_sha256` from volatile `retrieval_metadata`):
+
+| Metric | Primary: `2026-01-29` | Sensitivity: `2026-07-28` |
+| --- | --- | --- |
+| Canonical SHA-256 (`canonical_data`) | `5ea09b73828edcaacdf15986068f624f66601b1d0eb476dcaf68dfb20fd2a887` | `2f7cf755808727d2296544f7e38cda646af493ea3962b59bec7138fee3180c1f` |
+| Total non-base package closure | **`118`** (`58` compiled) | **`119`** (`58` compiled) |
+| Constraints evaluated (`Depends`/`Imports`/`LinkingTo`) | **`346`** | **`345`** |
+| Constraints satisfied | **`346`** (`100%`) | **`345`** (`100%`) |
+| Version conflicts | **`0`** | **`0`** |
+| Missing dependencies | **`0`** | **`0`** |
+| R `4.5.0` incompatibilities | **`0`** | **`0`** |
+| Platform restrictions (`OS_type` / OS hints) | **`0`** | **`0`** |
+| Unresolved / conditional expressions | **`0`** | **`0`** |
+| Unverified base/recommended constraints | **`1`** (`glmnet` → `Matrix (>= 1.0-6)`, `Depends`) | **`1`** (`glmnet` → `Matrix (>= 1.0-6)`, `Depends`) |
+
+*Honesty note:* `Matrix (>= 1.0-6)` is NOT silently assumed satisfied; the exact bundled `Matrix` version inside `rocker/r-ver@sha256:ae8a036c...` must be verified during build via `packageVersion("Matrix")` (R 4.5.0 ships with `Matrix` 1.7-x, which must be confirmed from the actual image, not assumed from metadata).
+
+### 9.2 Package-Level ARM64 Binary Availability (`HTTP HEAD` Metadata Only — Supersedes Section 4 Inference)
+
+Section 4 observed that PPM's `PACKAGES` text index returned the identical source DCF digest (`04bcced21bd06028...`). Milestone 4D.6 ran **`HTTP HEAD`** requests (zero archive bytes downloaded) against:
+
+`https://packagemanager.posit.co/cran/2026-01-29/bin/linux/noble-aarch64/4.5/src/contrib/<pkg>_<ver>.tar.gz`
+
+with `User-Agent: R/4.5.0 R (4.5.0 aarch64-unknown-linux-gnu aarch64 linux-gnu)`:
+
+- **`confirmed_binary`: `118 / 118`** (`HTTP 200`, `X-Package-Type: binary`, `X-Package-Binary-Tag: 4.5-noble-arm64`)
+- **`confirmed_source_fallback`: `0`**
+- **`unknown_unverified`: `0`**
+
+*Note:* Binary availability is confirmed via server response headers from `Posit Package Manager v2026.12.0` **without downloading or installing any `.tar.gz` archive**.
+
+### 9.3 Ubuntu Noble `20260129T000000Z` ARM64 `apt` Snapshot Completeness
+
+All `4` suites × both components returned **`HTTP 200`** on `snapshot.ubuntu.com`:
+- `noble`: `Release 200` (`main` `1,775,784` B gz, `universe` `19,026,623` B gz)
+- `noble-updates`: `Release 200` (`main` `2,245,116` B gz, `universe` `1,913,626` B gz)
+- `noble-backports`: `Release 200` (`main` `49,423` B gz, `universe` `34,653` B gz)
+- `noble-security`: `Release 200` (`main` `1,889,536` B gz, `universe` `1,197,802` B gz)
+
+| Package | Available Versions (`20260129T000000Z`, `arm64`) | Notes |
+| --- | --- | --- |
+| `build-essential` | `12.10ubuntu1` (noble/main) | Direct package |
+| `gfortran` | `4:13.2.0-7ubuntu1` (noble/main) | Direct package |
+| `libcurl4-openssl-dev` | `8.5.0-2ubuntu10` (noble/main), `8.5.0-2ubuntu10.6` (noble-updates/main), `8.5.0-2ubuntu10.6` (noble-security/main) | Direct package |
+| `libfontconfig1-dev` | `2.15.0-1.1ubuntu2` (noble/main) | Direct package |
+| `libfreetype6-dev` | Provided by `libfreetype-dev` `2.13.2+dfsg-1build3` (`noble/main`) | Virtual `Provides` alias — prefer `libfreetype-dev` |
+| `libfribidi-dev` | `1.0.13-3build1` (noble/main) | Direct package |
+| `libharfbuzz-dev` | `8.3.0-2build2` (noble/main) | Direct package |
+| `libicu-dev` | `74.2-1ubuntu3` (noble/main), `74.2-1ubuntu3.1` (noble-updates/main) | Direct package |
+| `libjpeg-dev` | `8c-2ubuntu11` (noble/main) | Direct package |
+| `libpng-dev` | `1.6.43-5build1` (noble/main), `1.6.43-5ubuntu0.3` (noble-updates/main), `1.6.43-5ubuntu0.3` (noble-security/main) | Direct package |
+| `libssl-dev` | `3.0.13-0ubuntu3` (noble/main), `3.0.13-0ubuntu3.7` (noble-updates/main), `3.0.13-0ubuntu3.7` (noble-security/main) | Direct package |
+| `libtiff-dev` | `4.5.1+git230720-4ubuntu2` (noble/main), `4.5.1+git230720-4ubuntu2.4` (noble-updates/main), `4.5.1+git230720-4ubuntu2.4` (noble-security/main) | Direct package |
+| `libxml2-dev` | `2.9.14+dfsg-1.3ubuntu3` (noble/main), `2.9.14+dfsg-1.3ubuntu3.7` (noble-updates/main), `2.9.14+dfsg-1.3ubuntu3.7` (noble-security/main) | Direct package |
+| `pkg-config` | `1.8.1-2build1` (noble/main) | Direct package |
+
+### 9.4 Proposed Deb822 Snapshot Configuration (NOT Applied)
+
+```text
+# Proposed /etc/apt/sources.list.d/ubuntu-snapshot.sources (Ubuntu 24.04 noble arm64)
+Types: deb
+URIs: https://snapshot.ubuntu.com/ubuntu/20260129T000000Z
+Suites: noble noble-updates noble-backports noble-security
+Components: main universe
+Architectures: arm64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+```
+
+### 9.5 Milestone 4D.6 Readiness Verdict
+
+- **Dependency-compatible by metadata (`2026-01-29` vs R `4.5.0`):** **Yes** (`346/346` satisfied, `0` conflicts/missing/R-incompatibilities; `1` base/recommended constraint `Matrix >= 1.0-6` flagged for image-level check).
+- **Binary-supported (`linux/arm64` via PPM `HEAD` headers):** **Yes (`118/118` `confirmed_binary`, `4.5-noble-arm64`)**.
+- **OS-package-resolvable (`20260129T000000Z` Noble ARM64):** **Yes (`14/14` resolvable; use `libfreetype-dev` instead of virtual `libfreetype6-dev`)**.
+- **Ready for a separately approved build (Milestone 4E):** **Technically yes — governance-blocked** until all 3 decisions in [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) are explicitly approved (`target_frozen = false`, `approved = false`, `approved_image_digest = null`).
