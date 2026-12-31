@@ -21,9 +21,15 @@ Every candidate integration must pass all 6 checks before entering `core` or
    Untrusted inputs must stay inside validated paths.
 4. **Compatibility Gate:** Confirm Python version range, OS support
    (macOS/Linux), CPU-only fallback, and optional GPU/CUDA requirements.
-5. **Capability Manifest Gate:** Record a validated `ToolCapabilityManifest` in
-   `src/scientist_bot/tools/registry.py` and update
-   `SCIENTIFIC_TOOL_REGISTRY.md`.
+5. **Capability Manifest & Lifecycle Gate:** Record a validated
+   `ToolCapabilityManifest` in `src/scientist_bot/tools/registry.py` with
+   explicit lifecycle state (`discovered` → `licence_identified` →
+   `licence_verified` → `pricing_access_checked` → `security_reviewed` →
+   `compatibility_checked` → `installed` → `integration_tested` →
+   `approved_for_use` or `rejected`), separated code licence / data licence /
+   API service terms, dated `ToolAuditEvidence`, and update
+   `SCIENTIFIC_TOOL_REGISTRY.md`. Unknown pricing, payment, KYC, or unverified
+   licences cannot pass silently.
 6. **Automated Validation Gate:** Add unit/integration tests verifying real
    behavior **and** graceful failure when optional runtimes are missing.
 

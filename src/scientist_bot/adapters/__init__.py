@@ -20,6 +20,7 @@ from .paper_parser import (
     PaperParsingError,
     ParsedDocument,
     RuntimeDependencyError,
+    parse_java_major_version,
     verify_quote_in_structured_paper,
 )
 from .repo_inspector import RepoInspectionSummary, RepoInspector, StaticSafeRepoInspector
@@ -45,5 +46,6 @@ __all__ = [
     "RepoInspector",
     "RuntimeDependencyError",
     "StaticSafeRepoInspector",
+    "parse_java_major_version",
     "verify_quote_in_structured_paper",
 ]

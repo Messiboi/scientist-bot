@@ -55,6 +55,9 @@ packages = ["src/scientist_bot"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
+markers = [
+    "pdf_integration: optional integration tests requiring pdf-opendataloader extra and Java 11+",
+]
 
 [tool.ruff]
 line-length = 100

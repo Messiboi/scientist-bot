@@ -49,12 +49,16 @@ Free access does not mean unrestricted access:
 
 ## 6. Technical Enforcement in Code
 
-- `ToolCapabilityManifest` (`src/scientist_bot/schemas/tools.py`) rejects
-  manifests marked `zero_cost_compliant=True` when `requires_paid_api`,
-  `requires_payment_card`, or `requires_kyc` is set.
-- `evaluate_tool_manifest` (`src/scientist_bot/tools/registry.py`) blocks any
-  non-compliant tool from both core and optional eligibility, and restricts
-  free-registration tools to optional connectors only.
+- `ToolCapabilityManifest` (`src/scientist_bot/schemas/tools.py`) defaults
+  cost, payment-card, KYC, and compliance booleans to `None` (unknown).
+  `zero_cost_compliant=True` is rejected unless `requires_paid_api=False`,
+  `requires_payment_card=False`, and `requires_kyc=False` are all explicitly
+  confirmed. `lifecycle_state="approved_for_use"` requires verified licence,
+  pricing/access, security review, compatibility, integration testing, and
+  dated `ToolAuditEvidence` records.
+- `evaluate_tool_manifest` (`src/scientist_bot/tools/registry.py`) blocks
+  unknown/unverified pricing, payment, KYC, code licences, and unreviewed
+  security risks, distinguishing registry listing from approved activation.
 - `ModelProviderDescriptor.validate_zero_cost_policy()`
   (`src/scientist_bot/adapters/model_provider.py`) enforces the same policy
   plus `auto_download_allowed=False` for model weights.

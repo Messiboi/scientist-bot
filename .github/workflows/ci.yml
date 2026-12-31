@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install package and dev dependencies
+      - name: Install core package and dev dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
@@ -31,14 +31,47 @@ jobs:
       - name: Lint with ruff
         run: ruff check src tests examples
 
-      - name: Run pytest suite
-        run: pytest
+      - name: Check formatting with ruff
+        run: ruff format --check src tests examples
+
+      - name: Run core pytest suite (no optional PDF dependencies)
+        run: pytest -m "not pdf_integration" -v
 
       - name: Run synthetic CLI demo and validate
         run: |
           scientist --runs-dir "$RUNNER_TEMP/sb-runs" demo --run-id ci-smoke
           scientist --runs-dir "$RUNNER_TEMP/sb-runs" validate ci-smoke
           scientist --runs-dir "$RUNNER_TEMP/sb-runs" inspect-run ci-smoke
+
+  pdf-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install package with optional OpenDataLoader PDF extra
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,pdf-opendataloader]"
+
+      - name: Run optional PDF integration tests
+        run: pytest -m pdf_integration -v
+
+      - name: Run CLI parse-paper demo and verify fabricated quote rejection
+        run: |
+          scientist parse-paper tests/fixtures/synthetic_paper.pdf --verify-quote "RMSE = 0.295258"
+          if scientist parse-paper tests/fixtures/synthetic_paper.pdf --verify-quote "nonexistent xyzzy claim"; then
+            echo "ERROR: fabricated quote should have returned non-zero exit code"
+            exit 1
+          fi
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -61,7 +94,7 @@ jobs:
           for p in pathlib.Path(".").rglob("*"):
               if any(part in skip_dirs for part in p.parts) or not p.is_file():
                   continue
-              if p.name == "ci.yml":
+              if p.name == "ci.yml" or p.suffix == ".pdf":
                   continue
               text = p.read_text(encoding="utf-8", errors="ignore")
               for pat in patterns:

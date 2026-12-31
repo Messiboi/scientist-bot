@@ -1,9 +1,10 @@
-"""Tests for local PDF parsing via OpenDataLoaderPaperParser and quote verification."""
+"""Tests for local PDF parsing, Java 11+ validation, and quote verification."""
 
 from __future__ import annotations
 
 import json
-import shutil
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from scientist_bot.adapters.paper_parser import (
     OpenDataLoaderPaperParser,
     PaperParsingError,
     RuntimeDependencyError,
+    parse_java_major_version,
     verify_quote_in_structured_paper,
 )
 from scientist_bot.cli import main
@@ -20,14 +22,6 @@ from scientist_bot.core.hashing import sha256_file
 from scientist_bot.schemas.paper import PaperElement, PaperParseMetadata, StructuredPaper
 
 FIXTURE_PDF = Path(__file__).parent / "fixtures" / "synthetic_paper.pdf"
-
-
-def _odl_available() -> bool:
-    try:
-        import opendataloader_pdf  # noqa: F401
-    except ImportError:
-        return False
-    return shutil.which("java") is not None
 
 
 def test_local_text_parser_rejects_pdf() -> None:
@@ -51,11 +45,102 @@ def test_opendataloader_missing_pdf_and_empty_pdf(tmp_path: Path) -> None:
         parser.parse_structured(wrong_ext)
 
 
-def test_opendataloader_reports_missing_java_gracefully(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_opendataloader_reports_missing_package_gracefully(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Setting sys.modules[name] = None causes Python's import system to raise ModuleNotFoundError
+    # even when opendataloader-pdf happens to be installed locally.
+    monkeypatch.setitem(sys.modules, "opendataloader_pdf", None)
     parser = OpenDataLoaderPaperParser()
-    monkeypatch.setattr("scientist_bot.adapters.paper_parser._find_java_binary", lambda: None)
-    with pytest.raises(RuntimeDependencyError, match="Java 11\\+"):
+    with pytest.raises(RuntimeDependencyError, match="opendataloader-pdf"):
         parser.check_runtime()
+
+
+def test_opendataloader_reports_missing_java_gracefully(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "opendataloader_pdf", types.SimpleNamespace())
+    monkeypatch.setattr("scientist_bot.adapters.paper_parser._find_java_binary", lambda: None)
+    parser = OpenDataLoaderPaperParser()
+    with pytest.raises(RuntimeDependencyError, match=r"Java 11\+"):
+        parser.check_runtime()
+
+
+@pytest.mark.parametrize(
+    ("raw_output", "expected_major"),
+    [
+        ('openjdk version "1.8.0_402" 2024-01-16', 8),
+        ('java version "1.8.0_391"', 8),
+        ('openjdk version "11.0.22" 2024-01-16', 11),
+        ('openjdk version "11-ea" 2018-09-25', 11),
+        ('java version "17.0.10" 2024-01-16 LTS', 17),
+        ('openjdk version "21.0.13.1" 2026-11-17', 21),
+        ("openjdk 21.0.2 2024-01-16", 21),
+        ("", None),
+        (None, None),
+        ("not a java version line", None),
+    ],
+)
+def test_parse_java_major_version(raw_output: str | None, expected_major: int | None) -> None:
+    assert parse_java_major_version(raw_output) == expected_major
+
+
+@pytest.mark.parametrize(
+    "version_output",
+    [
+        'openjdk version "1.8.0_402"',
+        'java version "1.8.0_391"',
+    ],
+)
+def test_check_runtime_rejects_java_8(monkeypatch: pytest.MonkeyPatch, version_output: str) -> None:
+    monkeypatch.setitem(sys.modules, "opendataloader_pdf", types.SimpleNamespace())
+    monkeypatch.setattr(
+        "scientist_bot.adapters.paper_parser._find_java_binary", lambda: "/mock/bin/java"
+    )
+    monkeypatch.setattr(
+        "scientist_bot.adapters.paper_parser._detect_java_version", lambda _bin: version_output
+    )
+    with pytest.raises(RuntimeDependencyError, match=r"Unsupported Java version 8"):
+        OpenDataLoaderPaperParser().check_runtime()
+
+
+@pytest.mark.parametrize(
+    "bad_output",
+    [None, "", "corrupted java output"],
+)
+def test_check_runtime_rejects_missing_or_invalid_java_version(
+    monkeypatch: pytest.MonkeyPatch, bad_output: str | None
+) -> None:
+    monkeypatch.setitem(sys.modules, "opendataloader_pdf", types.SimpleNamespace())
+    monkeypatch.setattr(
+        "scientist_bot.adapters.paper_parser._find_java_binary", lambda: "/mock/bin/java"
+    )
+    monkeypatch.setattr(
+        "scientist_bot.adapters.paper_parser._detect_java_version", lambda _bin: bad_output
+    )
+    with pytest.raises(RuntimeDependencyError, match=r"Java 11\+"):
+        OpenDataLoaderPaperParser().check_runtime()
+
+
+@pytest.mark.parametrize(
+    "version_output",
+    [
+        'openjdk version "11.0.22" 2024-01-16',
+        'java version "17.0.10" 2024-01-16 LTS',
+        'openjdk version "21.0.13.1" 2026-11-17',
+    ],
+)
+def test_check_runtime_accepts_java_11_17_21(
+    monkeypatch: pytest.MonkeyPatch, version_output: str
+) -> None:
+    stub = types.SimpleNamespace(marker="odl-stub")
+    monkeypatch.setitem(sys.modules, "opendataloader_pdf", stub)
+    monkeypatch.setattr(
+        "scientist_bot.adapters.paper_parser._find_java_binary", lambda: "/mock/bin/java"
+    )
+    monkeypatch.setattr(
+        "scientist_bot.adapters.paper_parser._detect_java_version", lambda _bin: version_output
+    )
+    mod, java_bin, detected = OpenDataLoaderPaperParser().check_runtime()
+    assert mod is stub
+    assert java_bin == "/mock/bin/java"
+    assert detected == version_output
 
 
 def test_quote_verification_unit() -> None:
@@ -96,7 +181,7 @@ def test_quote_verification_unit() -> None:
     assert miss.matched_locator is None
 
 
-@pytest.mark.skipif(not _odl_available(), reason="opendataloader-pdf or Java not installed")
+@pytest.mark.pdf_integration
 def test_opendataloader_parses_synthetic_pdf_fixture(tmp_path: Path) -> None:
     parser = OpenDataLoaderPaperParser()
     structured = parser.parse_structured(FIXTURE_PDF)

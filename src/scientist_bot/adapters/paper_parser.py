@@ -37,6 +37,11 @@ from scientist_bot.schemas.paper import (
 
 _FIGURE_CAPTION_RE = re.compile(r"^\s*(?:Figure|Fig\.?)\s+\d+[.:]?", re.IGNORECASE)
 _TABLE_CAPTION_RE = re.compile(r"^\s*Table\s+\d+[.:]?", re.IGNORECASE)
+_JAVA_VERSION_RE = re.compile(
+    r'(?:(?:openjdk|java)(?:\s+version)?\s+["\']?)(\d+)(?:\.(\d+))?',
+    re.IGNORECASE,
+)
+_MIN_JAVA_MAJOR_VERSION = 11
 
 
 class RuntimeDependencyError(RuntimeError):
@@ -147,6 +152,25 @@ def _find_java_binary() -> str | None:
     return None
 
 
+def parse_java_major_version(version_output: str | None) -> int | None:
+    """Parse a major Java version number from ``java -version`` output.
+
+    Handles modern versions (11, 17, 21, 11-ea, ``openjdk 21.0.2``) and legacy
+    ``1.x`` numbering (e.g. ``1.8.0_402`` -> ``8``). Returns ``None`` when the
+    output is missing or unparseable.
+    """
+    if not version_output or not version_output.strip():
+        return None
+    match = _JAVA_VERSION_RE.search(version_output)
+    if not match:
+        return None
+    first = int(match.group(1))
+    second = int(match.group(2)) if match.group(2) is not None else None
+    if first == 1 and second is not None:
+        return second
+    return first
+
+
 def _detect_java_version(java_bin: str) -> str | None:
     try:
         proc = subprocess.run(  # noqa: S603
@@ -233,8 +257,8 @@ class OpenDataLoaderPaperParser:
         self.timeout_seconds = timeout_seconds
         self.min_chars_per_page = min_chars_per_page
 
-    def check_runtime(self) -> tuple[Any, str, str | None]:
-        """Verify optional Python package and Java runtime are installed."""
+    def check_runtime(self) -> tuple[Any, str, str]:
+        """Verify optional Python package and Java 11+ runtime are installed."""
         try:
             import opendataloader_pdf  # type: ignore[import-not-found]
         except ImportError as exc:
@@ -251,6 +275,24 @@ class OpenDataLoaderPaperParser:
             )
 
         java_version = _detect_java_version(java_bin)
+        if not java_version:
+            raise RuntimeDependencyError(
+                f"Could not determine Java version from '{java_bin} -version'. "
+                f"OpenDataLoader PDF requires Java {_MIN_JAVA_MAJOR_VERSION}+."
+            )
+
+        major_version = parse_java_major_version(java_version)
+        if major_version is None:
+            raise RuntimeDependencyError(
+                f"Unrecognized Java version output: {java_version!r}. "
+                f"OpenDataLoader PDF requires Java {_MIN_JAVA_MAJOR_VERSION}+."
+            )
+        if major_version < _MIN_JAVA_MAJOR_VERSION:
+            raise RuntimeDependencyError(
+                f"Unsupported Java version {major_version} ({java_version}). "
+                f"OpenDataLoader PDF requires Java {_MIN_JAVA_MAJOR_VERSION}+."
+            )
+
         return opendataloader_pdf, java_bin, java_version
 
     def parse_structured(self, path: Path) -> StructuredPaper:

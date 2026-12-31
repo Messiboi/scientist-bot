@@ -57,9 +57,11 @@ from .report import (
 )
 from .tools import (
     OperatingSystem,
+    ToolAuditEvidence,
     ToolCapabilityManifest,
     ToolEvaluationResult,
     ToolInterfaceType,
+    ToolLifecycleState,
     ToolStatus,
 )
 
@@ -105,9 +107,11 @@ __all__ = [
     "ScientificRequirement",
     "StructuredPaper",
     "TargetContract",
+    "ToolAuditEvidence",
     "ToolCapabilityManifest",
     "ToolEvaluationResult",
     "ToolInterfaceType",
+    "ToolLifecycleState",
     "ToolStatus",
     "validate_sha256",
 ]
