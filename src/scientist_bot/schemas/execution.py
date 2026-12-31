@@ -29,6 +29,7 @@ _REGISTRY_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
 _LOCAL_IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _R_NUMERIC_VERSION_RE = re.compile(r"^\d+(?:[.-]\d+)*$")
 
+CASE_A_EXPECTED_CLOSURE_COUNT = 118
 CASE_A_DIRECT_R_PACKAGES: tuple[str, ...] = (
     "broom",
     "forcats",
@@ -632,9 +633,12 @@ class RuntimeBuildRecord(BaseModel):
         manifest: BuildAuthorizationManifest,
         auth_record: BuildAuthorizationRecord,
         required_direct_packages: tuple[str, ...] = CASE_A_DIRECT_R_PACKAGES,
-        expected_closure_count: int = 118,
     ) -> list[str]:
-        """Validate post-build evidence against the approved build manifest and record."""
+        """Validate post-build evidence against the approved build manifest and record.
+
+        The 118-package closure requirement (``CASE_A_EXPECTED_CLOSURE_COUNT``) is
+        immutable and cannot be overridden by callers.
+        """
         errors = list(auth_record.validate_build_readiness(manifest))
         computed_manifest_sha = hash_build_manifest(manifest)
 
@@ -698,8 +702,8 @@ class RuntimeBuildRecord(BaseModel):
             errors.append("missing package_comparison_summary for 118-package closure")
         else:
             required_counts = {
-                "expected_total": expected_closure_count,
-                "exact_matches": expected_closure_count,
+                "expected_total": CASE_A_EXPECTED_CLOSURE_COUNT,
+                "exact_matches": CASE_A_EXPECTED_CLOSURE_COUNT,
                 "missing": 0,
                 "version_mismatches": 0,
                 "unexpected": 0,

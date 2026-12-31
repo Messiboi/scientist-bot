@@ -3,6 +3,26 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.11: Bind Post-Build Evidence & Stage Build Context
+
+### Fixed / Hardened
+- Bound `verify_runtime_build_evidence()` directly to
+  `manifest.ppm_binary_manifest_path` inside `repo_root` (zero symlink
+  components, raw file SHA-256 checked against
+  `manifest.docker_build_context_files`, canonical SHA-256 checked against
+  `manifest.ppm_binary_manifest_sha256`, single read with zero TOCTOU).
+- Removed caller-overridable `expected_closure_count` parameter; locked
+  immutable `CASE_A_EXPECTED_CLOSURE_COUNT = 118` across
+  `RuntimeBuildRecord.validate_against_build()` and
+  `verify_runtime_build_evidence()`.
+- Updated `scripts/build_case_a_runtime.py` to stage hash-verified build
+  context files into a read-only (`0o400`) temporary directory, re-verify
+  staged hashes immediately before calling Docker, and renamed the network flag
+  to `--acknowledge-unrestricted-build-network`.
+- Added M4D.11 regression tests covering substituted PPM manifests, raw byte
+  mismatches, symlinked parent directories, closure-count override attempts,
+  and pre-invocation context mutations; kept all approvals strictly `pending`.
+
 ## [Unreleased] — Milestone 4D.10: Persisted Binding, Closure Strictness & Build Entrypoint
 
 ### Fixed / Added

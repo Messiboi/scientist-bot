@@ -23,6 +23,7 @@ from scientist_bot.core.hashing import sha256_bytes, sha256_canonical_json
 from scientist_bot.core.input_snapshot import _assert_no_symlink_components, _read_regular_bytes
 from scientist_bot.schemas.execution import (
     CASE_A_DIRECT_R_PACKAGES,
+    CASE_A_EXPECTED_CLOSURE_COUNT,
     BuildAuthorizationManifest,
     BuildAuthorizationRecord,
     RuntimeBuildRecord,
@@ -447,38 +448,106 @@ def compare_installed_packages_to_manifest(
 def verify_runtime_build_evidence(
     record: RuntimeBuildRecord,
     *,
+    repo_root: Path,
     manifest: BuildAuthorizationManifest,
     auth_record: BuildAuthorizationRecord,
-    ppm_manifest_path: Path,
     installed_packages_file: Path,
     closure_report_file: Path,
+    ppm_manifest_path: Path | None = None,
     required_direct_packages: tuple[str, ...] = CASE_A_DIRECT_R_PACKAGES,
-    expected_closure_count: int = 118,
 ) -> list[str]:
-    """Recompute and bind post-build package-closure evidence directly from disk bytes.
+    """Recompute and bind post-build package-closure evidence directly to the approved manifest.
 
-    Prevents accepting arbitrary summary counts inside ``RuntimeBuildRecord`` without
-    verifying the actual ``installed_packages.csv`` and closure comparison report files.
+    Enforces:
+    - PPM evidence path MUST match ``manifest.ppm_binary_manifest_path`` inside ``repo_root``
+      with zero symlink components in any parent or leaf path segment.
+    - Raw PPM file SHA-256 MUST match ``manifest.docker_build_context_files``.
+    - Canonical PPM JSON SHA-256 MUST match ``manifest.ppm_binary_manifest_sha256`` and
+      embedded ``source_canonical_sha256`` MUST match ``manifest.ppm_source_canonical_sha256``.
+    - The 118-package closure count (``CASE_A_EXPECTED_CLOSURE_COUNT``) is immutable.
+    - ``installed_packages_sha256`` and ``installed_closure_report_sha256`` MUST match actual
+      disk bytes, and the closure report MUST canonically equal the recomputed comparison.
     """
     errors = list(
         record.validate_against_build(
             manifest=manifest,
             auth_record=auth_record,
             required_direct_packages=required_direct_packages,
-            expected_closure_count=expected_closure_count,
         )
     )
 
-    try:
-        expected_packages = load_expected_ppm_packages(ppm_manifest_path)
-    except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError, KeyError) as exc:
-        errors.append(f"failed to load expected PPM manifest: {exc}")
+    if not manifest.ppm_binary_manifest_path:
+        errors.append("manifest.ppm_binary_manifest_path is required for post-build verification")
         return errors
 
-    if len(expected_packages) != expected_closure_count:
+    # Verify caller-supplied ppm_manifest_path (if any) cannot substitute an alternate file.
+    if ppm_manifest_path is not None:
+        try:
+            rel_candidate = ppm_manifest_path.relative_to(repo_root)
+            rel_posix = rel_candidate.as_posix()
+        except ValueError:
+            errors.append(
+                f"ppm_manifest_path ({ppm_manifest_path}) escapes trusted repo_root ({repo_root})"
+            )
+            return errors
+        if rel_posix != manifest.ppm_binary_manifest_path:
+            errors.append(
+                f"ppm_manifest_path ({rel_posix!r}) does not match approved "
+                f"manifest.ppm_binary_manifest_path ({manifest.ppm_binary_manifest_path!r})"
+            )
+            return errors
+
+    # Read exact approved PPM manifest bytes ONCE (symlink-free across every component).
+    try:
+        ppm_raw, ppm_file_sha = _read_repo_file_strict(
+            repo_root,
+            manifest.ppm_binary_manifest_path,
+            label="manifest.ppm_binary_manifest_path",
+        )
+    except (OSError, ValueError) as exc:
+        errors.append(f"approved PPM manifest read failed: {exc}")
+        return errors
+
+    expected_raw_ctx_sha = manifest.docker_build_context_files.get(
+        manifest.ppm_binary_manifest_path
+    )
+    if not expected_raw_ctx_sha:
         errors.append(
-            f"expected PPM manifest contains {len(expected_packages)} packages "
-            f"(expected {expected_closure_count})"
+            "manifest.docker_build_context_files is missing raw SHA-256 for "
+            f"{manifest.ppm_binary_manifest_path!r}"
+        )
+    elif ppm_file_sha != expected_raw_ctx_sha:
+        errors.append(
+            f"approved PPM raw file SHA-256 mismatch: disk={ppm_file_sha!r} != "
+            f"manifest.docker_build_context_files={expected_raw_ctx_sha!r}"
+        )
+
+    ppm_cd, ppm_errs = _verify_canonical_evidence_json(
+        ppm_raw,
+        label="approved_ppm_binary_manifest",
+        expected_canonical_sha256=manifest.ppm_binary_manifest_sha256,
+    )
+    errors.extend(ppm_errs)
+    if ppm_cd is None:
+        return errors
+
+    embedded_src = ppm_cd.get("source_canonical_sha256")
+    if embedded_src != manifest.ppm_source_canonical_sha256:
+        errors.append(
+            f"approved PPM manifest source_canonical_sha256 ({embedded_src!r}) != "
+            f"manifest.ppm_source_canonical_sha256 ({manifest.ppm_source_canonical_sha256!r})"
+        )
+
+    raw_pkgs = ppm_cd.get("packages")
+    if not isinstance(raw_pkgs, dict):
+        errors.append("approved PPM manifest canonical_data is missing 'packages' dict")
+        return errors
+    expected_packages = {name: str(info["version"]) for name, info in sorted(raw_pkgs.items())}
+
+    if len(expected_packages) != CASE_A_EXPECTED_CLOSURE_COUNT:
+        errors.append(
+            f"approved PPM manifest contains {len(expected_packages)} packages "
+            f"(immutable requirement: {CASE_A_EXPECTED_CLOSURE_COUNT})"
         )
 
     try:

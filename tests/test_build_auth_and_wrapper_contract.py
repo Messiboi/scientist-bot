@@ -18,7 +18,7 @@ from scientist_bot.core.build_preflight import (
     verify_build_authorization_preflight,
     verify_runtime_build_evidence,
 )
-from scientist_bot.core.hashing import sha256_file
+from scientist_bot.core.hashing import sha256_canonical_json, sha256_file
 from scientist_bot.core.input_snapshot import prepare_execution_input_snapshot
 from scientist_bot.schemas.dataset_audit import DatasetComparisonReport
 from scientist_bot.schemas.evidence import CodeEvidence
@@ -539,7 +539,7 @@ def test_guarded_build_entrypoint_fails_closed(tmp_path: Path) -> None:
     blocked_real = mod.run_guarded_case_a_build(
         _REPO_ROOT,
         execute_build=True,
-        acknowledge_undeclared_network_isolation=True,
+        acknowledge_unrestricted_build_network=True,
         runner=fake_runner,
     )
     assert blocked_real["status"] == "blocked"
@@ -547,38 +547,82 @@ def test_guarded_build_entrypoint_fails_closed(tmp_path: Path) -> None:
     assert calls == []
 
     # Temp repo with ready/approved persisted files:
-    repo, _bm, _ba = _materialize_temp_build_repo(tmp_path)
+    repo, _bm, _ba = _materialize_temp_build_repo(tmp_path / "repo")
     # 1) Default dry run never invokes Docker.
     dry = mod.run_guarded_case_a_build(repo, runner=fake_runner)
     assert dry["status"] == "preflight_passed_dry_run"
     assert dry["docker_invoked"] is False
     assert calls == []
 
-    # 2) execute_build=True without network acknowledgment fails closed!
+    # 2) execute_build=True without unrestricted-network acknowledgment fails closed!
     no_ack = mod.run_guarded_case_a_build(repo, execute_build=True, runner=fake_runner)
     assert no_ack["status"] == "blocked"
     assert no_ack["docker_invoked"] is False
-    assert any("declaration_only_not_enforced" in e for e in no_ack["errors"])
+    assert any("acknowledge-unrestricted-build-network" in e for e in no_ack["errors"])
     assert calls == []
 
-    # 3) Explicit execute_build=True + network acknowledgment invokes mocked runner cleanly.
+    # 3) Explicit execute_build=True + acknowledgment invokes mocked runner with STAGED context.
+    staged = tmp_path / "staged_ok"
     ok = mod.run_guarded_case_a_build(
         repo,
         execute_build=True,
-        acknowledge_undeclared_network_isolation=True,
+        acknowledge_unrestricted_build_network=True,
+        staging_dir=staged,
         runner=fake_runner,
     )
     assert ok["status"] == "build_succeeded"
     assert ok["docker_invoked"] is True
     assert len(calls) == 1
-    assert calls[0][:6] == [
-        "docker",
-        "build",
-        "--platform",
-        "linux/arm64",
-        "--file",
-        "docker/case_a/Dockerfile",
-    ]
+    assert calls[0][0:4] == ["docker", "build", "--platform", "linux/arm64"]
+    assert calls[0][4] == "--file"
+    assert calls[0][5] == str(staged / "docker/case_a/Dockerfile")
+    assert calls[0][-1] == str(staged)
+    assert calls[0][-1] != str(repo)
+
+    # 4) TOCTOU protection: mutating a REPO file after staging does NOT reach Docker;
+    #    mutating a STAGED file before invocation blocks Docker with runner uncalled.
+    calls.clear()
+    staged_repo_mut = tmp_path / "staged_repo_mut"
+
+    def mutate_repo_only(_ctx: Path) -> None:
+        (repo / "docker" / "case_a" / "Dockerfile").write_text("FROM evil\n", encoding="utf-8")
+
+    ok_mut = mod.run_guarded_case_a_build(
+        repo,
+        execute_build=True,
+        acknowledge_unrestricted_build_network=True,
+        staging_dir=staged_repo_mut,
+        pre_invoke_hook=mutate_repo_only,
+        runner=fake_runner,
+    )
+    assert ok_mut["status"] == "build_succeeded"
+    assert ok_mut["docker_invoked"] is True
+    assert "FROM evil" not in (staged_repo_mut / "docker" / "case_a" / "Dockerfile").read_text()
+
+    # Restore repo Dockerfile, then mutate a STAGED file right before invocation -> BLOCKED.
+    calls.clear()
+    (repo / "docker" / "case_a" / "Dockerfile").write_bytes(
+        (_REPO_ROOT / "docker" / "case_a" / "Dockerfile").read_bytes()
+    )
+    staged_bad = tmp_path / "staged_bad"
+
+    def mutate_staged_file(ctx: Path) -> None:
+        df = ctx / "docker" / "case_a" / "Dockerfile"
+        df.chmod(0o600)
+        df.write_text("FROM tampered\n", encoding="utf-8")
+
+    blocked_toctou = mod.run_guarded_case_a_build(
+        repo,
+        execute_build=True,
+        acknowledge_unrestricted_build_network=True,
+        staging_dir=staged_bad,
+        pre_invoke_hook=mutate_staged_file,
+        runner=fake_runner,
+    )
+    assert blocked_toctou["status"] == "blocked"
+    assert blocked_toctou["docker_invoked"] is False
+    assert any("SHA-256 mismatch" in e for e in blocked_toctou["errors"])
+    assert calls == []
 
 
 def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path) -> None:
@@ -682,6 +726,14 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
     expected = load_expected_ppm_packages(ppm_path)
     assert len(expected) == 118
 
+    # Attempted closure-count override MUST raise TypeError (immutable 118 requirement).
+    with pytest.raises(TypeError):
+        valid_rec.validate_against_build(
+            manifest=ready_bm,
+            auth_record=ready_ba,
+            expected_closure_count=1,  # type: ignore[call-arg]
+        )
+
     # Clean exact 118-package inventory passes byte-level check.
     clean_lines = ["Package,Version,Priority,License"]
     for pkg, ver in sorted(expected.items()):
@@ -705,6 +757,7 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
     assert (
         verify_runtime_build_evidence(
             clean_rec,
+            repo_root=_REPO_ROOT,
             manifest=ready_bm,
             auth_record=ready_ba,
             ppm_manifest_path=ppm_path,
@@ -713,6 +766,83 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
         )
         == []
     )
+
+    with pytest.raises(TypeError):
+        verify_runtime_build_evidence(
+            clean_rec,
+            repo_root=_REPO_ROOT,
+            manifest=ready_bm,
+            auth_record=ready_ba,
+            installed_packages_file=clean_csv,
+            closure_report_file=clean_rep,
+            expected_closure_count=1,  # type: ignore[call-arg]
+        )
+
+    # Substituted self-consistent PPM manifest at an alternate path MUST FAIL.
+    alt_ppm = _REPO_ROOT / "docs" / "evidence" / "alt_ppm.json"
+    alt_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=_REPO_ROOT,
+        manifest=ready_bm,
+        auth_record=ready_ba,
+        ppm_manifest_path=alt_ppm,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+    )
+    assert any("does not match approved manifest.ppm_binary_manifest_path" in e for e in alt_errs)
+
+    # Substituted self-consistent PPM manifest replacing the approved path in a temp repo:
+    # 1) Different canonical hash (valid self-consistent JSON, different packages) -> FAIL.
+    iso_repo, iso_bm, iso_ba = _materialize_temp_build_repo(tmp_path / "iso")
+    iso_ppm = iso_repo / iso_bm.ppm_binary_manifest_path  # type: ignore[operator]
+    orig_ppm_bytes = iso_ppm.read_bytes()
+    fake_cd = {
+        "source_canonical_sha256": iso_bm.ppm_source_canonical_sha256,
+        "packages": {"fake": {"version": "1.0"}},
+    }
+    fake_payload = {
+        "canonical_data": fake_cd,
+        "canonical_sha256": sha256_canonical_json(fake_cd),
+    }
+    iso_ppm.write_text(json.dumps(fake_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    diff_hash_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        manifest=iso_bm,
+        auth_record=iso_ba,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+    )
+    assert any("raw file SHA-256 mismatch" in e for e in diff_hash_errs)
+    assert any("canonical SHA-256" in e for e in diff_hash_errs)
+
+    # 2) Same canonical hash, reformatted raw bytes -> raw SHA-256 mismatch MUST FAIL.
+    iso_ppm.write_text(orig_ppm_bytes.decode("utf-8") + "\n", encoding="utf-8")
+    raw_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        manifest=iso_bm,
+        auth_record=iso_ba,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+    )
+    assert any("raw file SHA-256 mismatch" in e for e in raw_errs)
+
+    # 3) Symlinked parent directory (docs/evidence -> outside dir) -> MUST FAIL.
+    iso_ppm.write_bytes(orig_ppm_bytes)
+    outside_ev = tmp_path / "outside_ev"
+    ev_dir = iso_repo / "docs" / "evidence"
+    ev_dir.rename(outside_ev)
+    ev_dir.symlink_to(outside_ev)
+    parent_sym_errs = verify_runtime_build_evidence(
+        clean_rec,
+        repo_root=iso_repo,
+        manifest=iso_bm,
+        auth_record=iso_ba,
+        installed_packages_file=clean_csv,
+        closure_report_file=clean_rep,
+    )
+    assert any("symlink" in e.lower() for e in parent_sym_errs)
 
     # Inventory containing roguepkg MUST fail BOTH comparator and runtime evidence validator
     # even if record.package_comparison_summary tries to forge unexpected=0!
@@ -734,6 +864,7 @@ def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path)
     )
     rogue_errs = verify_runtime_build_evidence(
         forged_rec,
+        repo_root=_REPO_ROOT,
         manifest=ready_bm,
         auth_record=ready_ba,
         ppm_manifest_path=ppm_path,
