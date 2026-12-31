@@ -3,6 +3,29 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D: Execution Safety, Human Approval & Isolated R Prep
+
+### Added / Changed
+- Hardened `compare_csv_datasets()` with `max_bytes` on both inputs, strict UTF-8
+  decoding (no silent replacement), and single-read SHA-256 hashing across CSV
+  and R static analyzers.
+- Added `ScientificApprovalDecision` and 3-decision `ScientificApprovalPacket`
+  (`src/scientist_bot/schemas/execution.py`) plus
+  `build_pending_case_a_approval_packet()`, `docs/CASE_A_APPROVAL_PACKET.md`,
+  and `examples/case_a_approval_packet.json` (all decisions strictly `pending`).
+- Documented primary-source R package provenance (licenses verified; all 10
+  versions honestly `unresolved`) in `docs/CASE_A_R_DEPENDENCY_PROVENANCE.md`.
+- Added proposed unbuilt Docker R 4.5.0 ARM64 runtime files
+  (`docker/case_a/Dockerfile`, `docker/case_a/runtime_manifest.json`,
+  `docs/DOCKER_ISOLATION_DESIGN.md`) and implemented mock-tested
+  `DockerIsolatedBackend` (`src/scientist_bot/adapters/docker_backend.py`).
+- Added independent binary Brier-score evaluator (`compute_brier_score`,
+  `evaluate_brier_predictions`) in `src/scientist_bot/verification/evaluator.py`.
+- Added tests: `tests/test_docker_backend_and_approval.py`,
+  `tests/test_brier_evaluator.py`, and encoding/size-limit tests in
+  `tests/test_dataset_audit.py` and `tests/test_r_analyzer.py`.
+- Updated Case A planner context with `r-static-analyzer` and `dataset-auditor`.
+
 ## [Unreleased] — Milestone 4C: R Scientific Intelligence & Dataset Audit Engine
 
 ### Added

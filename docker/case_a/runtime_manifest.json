@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "runtime_id": "case-a-r-4.5.0-arm64-proposal",
+  "status": "proposal_unbuilt",
+  "approved": false,
+  "image_reference": "rocker/r-ver:4.5.0",
+  "image_digest": null,
+  "image_digest_pinned": false,
+  "platform": "linux/arm64",
+  "desired_r_version": "4.5.0",
+  "packages_resolved": false,
+  "packages": [
+    "broom",
+    "forcats",
+    "fs",
+    "glmnet",
+    "glue",
+    "pROC",
+    "patchwork",
+    "rsample",
+    "tidyverse",
+    "yardstick"
+  ],
+  "security_policy": {
+    "user": "65534:65534",
+    "read_only_root_fs": true,
+    "network_mode": "none",
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
+    "cpus": 2.0,
+    "memory_mb": 4096,
+    "pids_limit": 128,
+    "tmpfs_tmp_mb": 256,
+    "timeout_seconds": 600,
+    "docker_socket_mounted": false,
+    "host_credentials_mounted": false,
+    "auto_install_packages": false
+  },
+  "notes": "Proposal only. Do NOT pull, build, or execute until human approval packet is signed and image digest is pinned."
+}

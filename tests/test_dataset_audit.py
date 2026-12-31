@@ -134,3 +134,19 @@ def test_cli_audit_dataset_json(tmp_path: Path, capsys: pytest.CaptureFixture[st
     payload = json.loads(capsys.readouterr().out)
     assert payload["audit"]["row_count"] == 2
     assert payload["audit"]["target_distribution"] == {"neg": 1, "pos": 1}
+
+
+def test_compare_enforces_max_bytes_and_rejects_invalid_utf8(tmp_path: Path) -> None:
+    ref = tmp_path / "ref.csv"
+    cand = tmp_path / "cand.csv"
+    ref.write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
+    cand.write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="max_bytes"):
+        compare_csv_datasets(ref, cand, ref_has_header=True, cand_has_header=True, max_bytes=5)
+
+    bad_utf8 = tmp_path / "bad_utf8.csv"
+    bad_utf8.write_bytes(b"a,b\n1,\xff\xfe\n")
+    with pytest.raises(ValueError, match="invalid UTF-8"):
+        audit_csv_dataset(bad_utf8)
+    with pytest.raises(ValueError, match="invalid UTF-8"):
+        compare_csv_datasets(ref, bad_utf8, ref_has_header=True, cand_has_header=True)

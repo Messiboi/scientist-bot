@@ -297,3 +297,10 @@ def test_cli_inspect_r_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     payload = json.loads(capsys.readouterr().out)
     assert payload["runtime_spec"]["desired_r_version"] == "4.5.0"
     assert payload["analysis"]["parser_mode"] == "r_lexical_static_v1"
+
+
+def test_r_analyzer_rejects_invalid_utf8(tmp_path: Path) -> None:
+    bad = tmp_path / "bad_encoding.R"
+    bad.write_bytes(b"x <- '\xff\xfe'\n")
+    with pytest.raises(ValueError, match="invalid UTF-8"):
+        analyze_r_file(bad)

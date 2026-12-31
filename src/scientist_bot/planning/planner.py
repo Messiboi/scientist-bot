@@ -597,15 +597,26 @@ def build_case_a_research_brief_and_plan(
         ),
         existing_knowledge=[
             "Preflight report: docs/CASE_A_PREFLIGHT_REPORT.md",
+            "Approval packet: docs/CASE_A_APPROVAL_PACKET.md (all decisions pending).",
             "Youden threshold is optimized on y_test in author script L176-L179 & L228-L249.",
-            "cv.glmnet omits foldid (defaults to unstratified random folds).",
+            "cv.glmnet omits foldid (L189-L195, L335; defaults to unstratified random folds).",
+            "Stability threshold uses >= pi_star (0.70) at L445-L447 vs paper 'exceeds' (>).",
+            "R Script.R hard-codes Windows ROOT path (L67) and calls install.packages() (L32).",
+            "UCI WDBC and author data.csv match on 569x32 cells; "
+            "data.csv has trailing <empty_col_32>.",
         ],
         supplied_references=[
             "doi:10.1371/journal.pone.0353489",
             "https://github.com/francisokyeregh/breast-cancer-penalized-logistic-regression@788f6280c2bc823d55885b0044ba18a564e24ef1",
         ],
         available_datasets=["doi:10.24432/C5DW2B"],
-        available_resources=["local_cpu", "openjdk_21", "opendataloader_pdf_2.7.0"],
+        available_resources=[
+            "local_cpu",
+            "openjdk_21",
+            "opendataloader_pdf_2.7.0",
+            "r_static_analyzer_builtin",
+            "dataset_auditor_builtin",
+        ],
         constraints=[
             "Zero paid APIs, no KYC, no cloud billing.",
             "Do not modify original author script silently.",

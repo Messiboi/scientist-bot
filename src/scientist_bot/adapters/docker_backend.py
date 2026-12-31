@@ -1,0 +1,361 @@
+"""Hardened Docker isolated execution adapter (NOT invoked in Milestone 4D).
+
+Security properties:
+- Refuses execution unless ``manifest.status == 'ready'``, ``approval.approved`` is True,
+  ``approval.manifest_sha256`` matches, ``approval.approval_mode == 'human'`` (for all
+  non-synthetic runs), and every decision in ``approval_packet`` (when supplied) is
+  explicitly ``'approved'``.
+- Requires an immutable image digest (``<repo>@sha256:<64 hex>``); rejects floating tags.
+- Verifies ``script_sha256`` and optional ``dataset_sha256`` from disk bytes before launch.
+- Rejects any extra/arbitrary user-supplied Docker flags (no flag injection surface).
+- Enforces ``--rm``, ``--user 65534:65534``, ``--read-only``, ``--network none``,
+  ``--cap-drop ALL``, ``--security-opt no-new-privileges:true``, CPU/RAM/PID/timeout caps,
+  read-only source/dataset mounts, restricted ``artifacts/`` writable mount, scrubbed env,
+  and NO Docker socket or host credential mounts.
+- Uses an injectable ``runner`` callable so unit tests verify every guard offline with
+  zero real Docker invocations.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import re
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from scientist_bot.core.hashing import sha256_file
+from scientist_bot.core.security import redact_secrets, resolve_safe_path
+from scientist_bot.schemas.execution import (
+    ApprovalRecord,
+    ExecutionManifest,
+    ExecutionResult,
+    ScientificApprovalPacket,
+)
+
+_PINNED_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
+_ALLOWED_PLATFORMS = frozenset({"linux/arm64", "linux/amd64"})
+
+
+@dataclass(frozen=True)
+class DockerExecutionPolicy:
+    """Fixed, non-bypassable resource and isolation policy for container runs."""
+
+    image_digest: str
+    platform: str = "linux/arm64"
+    cpus: float = 2.0
+    memory_mb: int = 4096
+    pids_limit: int = 128
+    tmpfs_size_mb: int = 256
+    timeout_seconds: int = 600
+    user: str = "65534:65534"
+    docker_binary: str = "docker"
+    max_cpus: float = 4.0
+    max_memory_mb: int = 8192
+    max_timeout_seconds: int = 3600
+
+    def validate(self) -> None:
+        if not _PINNED_DIGEST_RE.match(self.image_digest):
+            raise ValueError(
+                "Docker image must be pinned to an immutable @sha256:<64-hex> digest; "
+                f"got {self.image_digest!r}"
+            )
+        if self.platform not in _ALLOWED_PLATFORMS:
+            raise ValueError(f"Unsupported Docker platform: {self.platform!r}")
+        if not (0 < self.cpus <= self.max_cpus):
+            raise ValueError(
+                f"cpus ({self.cpus}) violates policy limit (0 < cpus <= {self.max_cpus})"
+            )
+        if not (64 <= self.memory_mb <= self.max_memory_mb):
+            raise ValueError(
+                f"memory_mb ({self.memory_mb}) violates policy limit "
+                f"(64 <= memory_mb <= {self.max_memory_mb})"
+            )
+        if not (1 <= self.pids_limit <= 512):
+            raise ValueError(f"pids_limit ({self.pids_limit}) out of safe range (1..512)")
+        if not (1 <= self.timeout_seconds <= self.max_timeout_seconds):
+            raise ValueError(
+                f"timeout_seconds ({self.timeout_seconds}) violates policy limit "
+                f"(1..{self.max_timeout_seconds})"
+            )
+        if ":" not in self.user or self.user.startswith("0:") or self.user == "root":
+            raise ValueError(
+                f"Container must run as an unprivileged non-root UID:GID, got {self.user!r}"
+            )
+
+
+SubprocessRunner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+class DockerIsolatedBackend:
+    """Hardened isolated Docker execution backend (offline-tested via injectable runner)."""
+
+    name = "docker_isolated"
+
+    def __init__(
+        self,
+        policy: DockerExecutionPolicy,
+        *,
+        runner: SubprocessRunner | None = None,
+    ) -> None:
+        policy.validate()
+        self.policy = policy
+        self._runner: SubprocessRunner = runner or subprocess.run
+
+    def build_command(
+        self,
+        *,
+        script_file: Path,
+        work_dir: Path,
+        artifacts_dir: Path,
+        dataset_file: Path | None,
+        container_name: str,
+        entrypoint_args: list[str] | None = None,
+    ) -> list[str]:
+        """Construct the fixed, hardened ``docker run`` argument array (no extra flags)."""
+        self.policy.validate()
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$", container_name):
+            raise ValueError(f"Unsafe container_name: {container_name!r}")
+
+        cmd = [
+            self.policy.docker_binary,
+            "run",
+            "--rm",
+            "--name",
+            container_name,
+            "--platform",
+            self.policy.platform,
+            "--user",
+            self.policy.user,
+            "--read-only",
+            "--network",
+            "none",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--cpus",
+            f"{self.policy.cpus:g}",
+            "--memory",
+            f"{self.policy.memory_mb}m",
+            "--memory-swap",
+            f"{self.policy.memory_mb}m",
+            "--pids-limit",
+            str(self.policy.pids_limit),
+            "--tmpfs",
+            f"/tmp:rw,noexec,nosuid,size={self.policy.tmpfs_size_mb}m",  # noqa: S108
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "R_LIBS_USER=/usr/local/lib/R/site-library",
+            "--volume",
+            f"{script_file.resolve()}:/input/script/{script_file.name}:ro",
+            "--volume",
+            f"{work_dir.resolve()}:/workspace:ro",
+            "--volume",
+            f"{artifacts_dir.resolve()}:/artifacts:rw",
+        ]
+        if dataset_file is not None:
+            cmd.extend(["--volume", f"{dataset_file.resolve()}:/input/data/{dataset_file.name}:ro"])
+        cmd.extend(["--workdir", "/workspace", self.policy.image_digest])
+        if entrypoint_args:
+            for arg in entrypoint_args:
+                if arg.startswith("-"):
+                    raise ValueError(
+                        f"Refusing arbitrary flag-like argument in container command: {arg!r}"
+                    )
+                cmd.append(arg)
+        else:
+            cmd.extend(["Rscript", "--vanilla", f"/input/script/{script_file.name}"])
+        return cmd
+
+    def _cleanup_container(self, container_name: str) -> None:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            self._runner(
+                [self.policy.docker_binary, "rm", "-f", container_name],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+                shell=False,
+            )
+
+    def execute(
+        self,
+        run_dir: Path,
+        manifest: ExecutionManifest,
+        approval: ApprovalRecord,
+        *,
+        manifest_sha256: str,
+        approval_packet: ScientificApprovalPacket | None = None,
+        dataset_rel_path: str | None = None,
+        expected_dataset_sha256: str | None = None,
+        extra_docker_flags: list[str] | None = None,
+    ) -> ExecutionResult:
+        """Validate every approval/hash/policy gate before invoking the container runner."""
+        if extra_docker_flags:
+            raise PermissionError("arbitrary user-supplied Docker flags are strictly forbidden")
+        if manifest.status != "ready":
+            raise ValueError("cannot execute a manifest that is not in 'ready' status")
+        if manifest.network_enabled:
+            raise PermissionError("DockerIsolatedBackend forbids network_enabled=True")
+        if manifest.gpu_required:
+            raise RuntimeError("DockerIsolatedBackend does not support GPU workloads")
+        if not approval.approved or approval.manifest_sha256 != manifest_sha256:
+            raise PermissionError("execution rejected: missing or mismatched approval record")
+        if manifest.run_kind != "synthetic_demo" and approval.approval_mode != "human":
+            raise PermissionError(
+                "execution rejected: real executions require explicit human approval"
+            )
+        if manifest.run_kind != "synthetic_demo" and (
+            approval_packet is None or not approval_packet.all_approved()
+        ):
+            raise PermissionError(
+                "execution rejected: all three decisions in ScientificApprovalPacket "
+                "must be explicitly human-approved before container execution"
+            )
+        if manifest.timeout_seconds is not None and (
+            manifest.timeout_seconds > self.policy.max_timeout_seconds
+        ):
+            raise ValueError(
+                f"manifest timeout_seconds ({manifest.timeout_seconds}) exceeds policy cap "
+                f"({self.policy.max_timeout_seconds})"
+            )
+        if manifest.memory_limit_mb is not None and (
+            manifest.memory_limit_mb > self.policy.max_memory_mb
+        ):
+            raise ValueError(
+                f"manifest memory_limit_mb ({manifest.memory_limit_mb}) exceeds policy cap "
+                f"({self.policy.max_memory_mb})"
+            )
+        if (
+            manifest.script_path is None
+            or manifest.script_sha256 is None
+            or manifest.working_subdir is None
+        ):
+            raise ValueError("manifest missing script_path, script_sha256, or working_subdir")
+
+        script_file = resolve_safe_path(run_dir, manifest.script_path, field_name="script_path")
+        if not script_file.is_file() or script_file.is_symlink():
+            raise FileNotFoundError(f"experiment script missing or symlink: {manifest.script_path}")
+        if sha256_file(script_file) != manifest.script_sha256:
+            raise ValueError("experiment script SHA-256 does not match manifest.script_sha256")
+
+        dataset_file: Path | None = None
+        if dataset_rel_path is not None:
+            dataset_file = resolve_safe_path(
+                run_dir, dataset_rel_path, field_name="dataset_rel_path"
+            )
+            if not dataset_file.is_file() or dataset_file.is_symlink():
+                raise FileNotFoundError(f"dataset missing or symlink: {dataset_rel_path}")
+            if expected_dataset_sha256 is not None and (
+                sha256_file(dataset_file) != expected_dataset_sha256
+            ):
+                raise ValueError("dataset SHA-256 does not match expected_dataset_sha256")
+
+        # Validate every expected output path stays strictly inside artifacts/.
+        for rel in manifest.expected_outputs:
+            resolve_safe_path(run_dir, rel, field_name="expected_outputs")
+
+        work_dir = resolve_safe_path(run_dir, manifest.working_subdir, field_name="working_subdir")
+        work_dir.mkdir(parents=True, exist_ok=True)
+        artifacts_dir = resolve_safe_path(run_dir, "artifacts", field_name="artifacts")
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        log_rel = "logs/docker_executor.log"
+        log_file = resolve_safe_path(run_dir, log_rel, field_name="log_path")
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+
+        safe_run_id = re.sub(r"[^A-Za-z0-9_.-]", "-", manifest.run_id)[:40]
+        container_name = f"sb-{safe_run_id}"
+        command = self.build_command(
+            script_file=script_file,
+            work_dir=work_dir,
+            artifacts_dir=artifacts_dir,
+            dataset_file=dataset_file,
+            container_name=container_name,
+        )
+        timeout = min(
+            manifest.timeout_seconds or self.policy.timeout_seconds,
+            self.policy.timeout_seconds,
+        )
+
+        started = time.monotonic()
+        timed_out = False
+        exit_code: int | None = None
+        error_msg: str | None = None
+        combined_log = ""
+        try:
+            proc = self._runner(
+                command,
+                env={},
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+                shell=False,
+            )
+            exit_code = proc.returncode
+            combined_log = (
+                f"=== COMMAND ===\n{' '.join(command)}\n"
+                f"=== STDOUT ===\n{redact_secrets(proc.stdout)}\n"
+                f"=== STDERR ===\n{redact_secrets(proc.stderr)}\n"
+                f"=== EXIT CODE ===\n{exit_code}\n"
+            )
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            self._cleanup_container(container_name)
+            error_msg = f"container execution timed out after {timeout}s"
+            combined_log = (
+                f"=== COMMAND ===\n{' '.join(command)}\n"
+                f"=== TIMEOUT ===\n{error_msg}\n"
+                f"=== CLEANUP ===\ndocker rm -f {container_name} attempted\n"
+            )
+        except FileNotFoundError as exc:
+            self._cleanup_container(container_name)
+            error_msg = f"Docker executable or image unavailable: {exc}"
+            combined_log = f"=== ERROR ===\n{error_msg}\n"
+        except Exception as exc:
+            self._cleanup_container(container_name)
+            error_msg = f"Docker backend error: {redact_secrets(str(exc))}"
+            combined_log = f"=== ERROR ===\n{error_msg}\n"
+
+        duration = max(0.0, time.monotonic() - started)
+        log_file.write_text(combined_log, encoding="utf-8")
+
+        missing_outputs = [
+            rel
+            for rel in manifest.expected_outputs
+            if not resolve_safe_path(run_dir, rel, field_name="expected_outputs").is_file()
+        ]
+        if timed_out:
+            status = "timed_out"
+        elif error_msg is not None or exit_code != 0:
+            status = "failed"
+            error_msg = error_msg or f"container exited with non-zero code {exit_code}"
+        elif missing_outputs:
+            status = "failed"
+            error_msg = "missing expected outputs: " + ", ".join(missing_outputs)
+        else:
+            status = "succeeded"
+
+        metric_source = (
+            manifest.metric_artifact
+            if manifest.metric_artifact and manifest.metric_artifact not in missing_outputs
+            else None
+        )
+        return ExecutionResult(
+            status=status,
+            backend=self.name,
+            command=command,
+            exit_code=exit_code,
+            timed_out=timed_out,
+            duration_seconds=round(duration, 6),
+            log_path=log_rel,
+            expected_outputs=list(manifest.expected_outputs),
+            missing_outputs=missing_outputs,
+            manifest_sha256=manifest_sha256,
+            metric_source=metric_source,
+            error=error_msg,
+        )

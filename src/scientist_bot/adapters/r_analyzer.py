@@ -22,7 +22,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from scientist_bot.core.hashing import sha256_bytes, sha256_file
+from scientist_bot.core.hashing import sha256_bytes
 from scientist_bot.schemas.common import ScientificCategory
 from scientist_bot.schemas.r_analysis import (
     RAssignment,
@@ -1064,21 +1064,34 @@ def analyze_r_file(
     relative_path: str | None = None,
     max_bytes: int = DEFAULT_MAX_R_BYTES,
 ) -> RStaticAnalysisReport:
-    """Safely read and statically analyze one R file on disk (refuses symlinks)."""
+    """Safely read and statically analyze one R file on disk (single-read, strict UTF-8)."""
     if path.is_symlink():
         raise ValueError(f"Refusing to follow symlink for R static analysis: {path}")
     if not path.is_file():
         raise FileNotFoundError(f"R source file does not exist: {path}")
-    size = path.stat().st_size
-    if size > max_bytes:
-        raise ValueError(f"R source file exceeds max_bytes limit ({size} > {max_bytes}): {path}")
-    sha = sha256_file(path)
-    text = path.read_text(encoding="utf-8", errors="replace")
+    stat_size = path.stat().st_size
+    if stat_size > max_bytes:
+        raise ValueError(
+            f"R source file exceeds max_bytes limit ({stat_size} > {max_bytes}): {path}"
+        )
+    raw = path.read_bytes()
+    if len(raw) > max_bytes:
+        raise ValueError(
+            f"R source file grew beyond max_bytes limit ({len(raw)} > {max_bytes}): {path}"
+        )
+    sha = sha256_bytes(raw)
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"R source file {path.name} (sha256={sha[:12]}...) contains invalid UTF-8 bytes "
+            f"at offset {exc.start}: {exc.reason}. Refusing to silently replace bytes."
+        ) from exc
     return analyze_r_source(
         text,
         source_path=relative_path or path.name,
         source_sha256=sha,
-        size_bytes=size,
+        size_bytes=len(raw),
     )
 
 

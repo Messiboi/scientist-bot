@@ -164,3 +164,142 @@ def evaluate_ols_predictions(
         comparison=comparison,
         evaluated_at_utc=datetime.now(timezone.utc).isoformat(),
     )
+
+
+def compute_brier_score(y_true: list[float], p_pred: list[float]) -> float:
+    """Independently compute standard binary Brier score: ``mean((p_i - y_i)^2)``.
+
+    Validates equal non-empty lengths, binary outcomes in ``{0, 1}``, finite
+    probabilities in ``[0, 1]``, and rejects any NaN/Inf values. This metric is
+    strictly probability-based and threshold-independent.
+    """
+    if not y_true or not p_pred:
+        raise ValueError("y_true and p_pred must be non-empty")
+    if len(y_true) != len(p_pred):
+        raise ValueError(f"length mismatch: len(y_true)={len(y_true)} != len(p_pred)={len(p_pred)}")
+    total = 0.0
+    for idx, (yt, pp) in enumerate(zip(y_true, p_pred, strict=True)):
+        if not (math.isfinite(yt) and math.isfinite(pp)):
+            raise ValueError(f"non-finite value at index {idx}: y_true={yt!r}, p_pred={pp!r}")
+        if yt not in (0.0, 1.0):
+            raise ValueError(f"binary label at index {idx} must be 0 or 1, got {yt!r}")
+        if not (0.0 <= pp <= 1.0):
+            raise ValueError(
+                f"predicted probability at index {idx} must be within [0, 1], got {pp!r}"
+            )
+        total += (pp - yt) ** 2
+    return total / len(y_true)
+
+
+def _parse_strict_float(raw: str, *, field: str, row_id: str) -> float:
+    cleaned = raw.strip()
+    if not cleaned or cleaned.lower() in {"na", "n/a", "nan", "null", "none", "inf", "-inf"}:
+        raise ValueError(f"missing or non-finite {field} for id={row_id!r}: {raw!r}")
+    val = float(cleaned)
+    if not math.isfinite(val):
+        raise ValueError(f"non-finite {field} for id={row_id!r}: {raw!r}")
+    return val
+
+
+def evaluate_brier_predictions(
+    *,
+    run_id: str,
+    labels_csv: Path,
+    predictions_csv: Path,
+    target_brier: float,
+    tolerance: float,
+    label_column: str = "y_true",
+    prob_column: str = "p_pred",
+    id_column: str = "id",
+    runner_reported_brier: float | None = None,
+    runner_consistency_tol: float = 1e-9,
+) -> IndependentEvaluation:
+    """Independently compute binary Brier score from raw label and probability CSVs.
+
+    Distinct from threshold-dependent classification metrics (accuracy, sensitivity,
+    specificity, Youden threshold). Retains SHA-256 hashes of both input files.
+    """
+    label_rows = _read_csv_rows(labels_csv, (id_column, label_column))
+    pred_rows = _read_csv_rows(predictions_csv, (id_column, prob_column))
+
+    truth_by_id: dict[str, float] = {}
+    for row in label_rows:
+        row_id = row[id_column].strip()
+        if not row_id:
+            raise ValueError("empty id encountered in labels CSV")
+        if row_id in truth_by_id:
+            raise ValueError(f"duplicate id in labels CSV: {row_id}")
+        truth_by_id[row_id] = _parse_strict_float(
+            row[label_column], field=label_column, row_id=row_id
+        )
+
+    pred_by_id: dict[str, float] = {}
+    for row in pred_rows:
+        row_id = row[id_column].strip()
+        if not row_id:
+            raise ValueError("empty id encountered in predictions CSV")
+        if row_id in pred_by_id:
+            raise ValueError(f"duplicate id in predictions CSV: {row_id}")
+        pred_by_id[row_id] = _parse_strict_float(row[prob_column], field=prob_column, row_id=row_id)
+
+    if set(truth_by_id.keys()) != set(pred_by_id.keys()):
+        missing_preds = sorted(set(truth_by_id.keys()) - set(pred_by_id.keys()))
+        extra_preds = sorted(set(pred_by_id.keys()) - set(truth_by_id.keys()))
+        raise ValueError(
+            f"prediction IDs do not match label IDs "
+            f"(missing={missing_preds[:5]}, extra={extra_preds[:5]})"
+        )
+
+    ordered_ids = sorted(truth_by_id.keys())
+    y_true = [truth_by_id[rid] for rid in ordered_ids]
+    p_pred = [pred_by_id[rid] for rid in ordered_ids]
+    brier = compute_brier_score(y_true, p_pred)
+
+    comparison = compare_numeric_metric(
+        target_value=target_brier,
+        computed_value=brier,
+        tolerance=tolerance,
+        metric_name="brier",
+    )
+
+    runner_matches: bool | None = None
+    if runner_reported_brier is not None:
+        runner_matches = math.isfinite(runner_reported_brier) and (
+            abs(runner_reported_brier - brier) <= runner_consistency_tol
+        )
+        if not runner_matches:
+            comparison = MetricComparison(
+                comparable=True,
+                calculation=comparison.calculation,
+                absolute_error=comparison.absolute_error,
+                relative_error_percent=comparison.relative_error_percent,
+                tolerance=comparison.tolerance,
+                verdict="needs_review",
+                explanation=(
+                    f"Runner-reported Brier ({runner_reported_brier:.8f}) disagrees with "
+                    f"independently computed Brier ({brier:.8f}). Independent value takes "
+                    "precedence."
+                ),
+            )
+
+    pos_rate = sum(y_true) / len(y_true)
+    null_brier = pos_rate * (1.0 - pos_rate)
+    return IndependentEvaluation(
+        run_id=run_id,
+        evaluator_name="independent_brier_evaluator_v1",
+        metric_name="brier",
+        target_value=target_brier,
+        runner_reported_value=runner_reported_brier,
+        independently_computed_value=brier,
+        additional_metrics={
+            "n_samples": float(len(y_true)),
+            "prevalence": pos_rate,
+            "null_model_brier": null_brier,
+            "threshold_independent": 1.0,
+        },
+        runner_matches_independent=runner_matches,
+        input_sha256=sha256_file(labels_csv),
+        predictions_sha256=sha256_file(predictions_csv),
+        comparison=comparison,
+        evaluated_at_utc=datetime.now(timezone.utc).isoformat(),
+    )

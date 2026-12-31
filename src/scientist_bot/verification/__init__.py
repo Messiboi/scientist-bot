@@ -1,6 +1,11 @@
 """Deterministic verification gates and independent scientific metric evaluation."""
 
-from .evaluator import compare_numeric_metric, evaluate_ols_predictions
+from .evaluator import (
+    compare_numeric_metric,
+    compute_brier_score,
+    evaluate_brier_predictions,
+    evaluate_ols_predictions,
+)
 from .validators import (
     ValidationError,
     ValidationReport,
@@ -14,6 +19,8 @@ __all__ = [
     "ValidationError",
     "ValidationReport",
     "compare_numeric_metric",
+    "compute_brier_score",
+    "evaluate_brier_predictions",
     "evaluate_ols_predictions",
     "validate_provenance_ledger",
     "validate_run_directory",

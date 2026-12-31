@@ -27,10 +27,13 @@ from .evidence import (
 )
 from .execution import (
     ApprovalRecord,
+    DecisionStatus,
     ExecutionManifest,
     ExecutionResult,
     MetricExtractor,
     ResolvedInput,
+    ScientificApprovalDecision,
+    ScientificApprovalPacket,
 )
 from .knowledge_graph import (
     EpistemicCategory,
@@ -122,6 +125,7 @@ __all__ = [
     "DatasetComparisonReport",
     "DatasetLicenseAudit",
     "DatasetLicenseMetadata",
+    "DecisionStatus",
     "DependencyDeclaration",
     "EpistemicCategory",
     "EvidenceState",
@@ -176,6 +180,8 @@ __all__ = [
     "ResourceEstimate",
     "RunKind",
     "SHA256Str",
+    "ScientificApprovalDecision",
+    "ScientificApprovalPacket",
     "ScientificCategory",
     "ScientificConfigurationItem",
     "ScientificFinding",

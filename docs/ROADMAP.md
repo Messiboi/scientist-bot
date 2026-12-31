@@ -92,11 +92,28 @@ implemented and verified with automated tests.
 - CLI commands: `scientist inspect-r`, `scientist audit-dataset`.
 - Revalidated Case A artifacts statically (no R execution; target unfrozen).
 
-## Milestone 4D — Human Approval, Isolated R Runtime & First Controlled Reproduction (Next)
-- Extend local/free-first `ModelProvider` adapters (no mandatory commercial APIs
-  or automatic weight downloads) behind typed schemas and deterministic gates.
-- Prepare isolated, pinned R 4.5.x runtime for Case A after human review of the
-  provisional target.
+## Milestone 4D — Execution Safety, Human Approval & Isolated R Runtime Prep (Complete)
+- Hardened `compare_csv_datasets()` (`max_bytes` on both files), strict UTF-8
+  decoding, and single-read SHA-256 hashing across CSV and R analyzers.
+- Added `ScientificApprovalDecision` & 3-decision `ScientificApprovalPacket`
+  (strictly defaulting to `pending`) and published
+  [docs/CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) +
+  `examples/case_a_approval_packet.json`.
+- Investigated all 10 Case A R packages via primary sources without installing
+  or guessing versions ([docs/CASE_A_R_DEPENDENCY_PROVENANCE.md](CASE_A_R_DEPENDENCY_PROVENANCE.md)).
+- Designed proposed unbuilt Docker R 4.5.0 ARM64 runtime
+  (`docker/case_a/Dockerfile`, `docker/case_a/runtime_manifest.json`,
+  [docs/DOCKER_ISOLATION_DESIGN.md](DOCKER_ISOLATION_DESIGN.md)).
+- Implemented & mock-tested `DockerIsolatedBackend` (pinned `@sha256:...` digest,
+  non-root, read-only, `--network none`, `--cap-drop ALL`, approval/hash gates).
+- Added independent binary Brier-score evaluator (`compute_brier_score`,
+  `evaluate_brier_predictions`).
+- No R script, Docker build/container, or GPU session executed.
+
+## Milestone 4E — First Human-Approved Controlled Reproduction (Next, Gated)
+- Blocked until all 3 human decisions in `CASE_A_APPROVAL_PACKET.md` are
+  explicitly approved, page-9 Brier equation glyphs are visually confirmed, and
+  the `rocker/r-ver:4.5.0` ARM64 manifest digest is pinned.
 
 ## Milestone 5 — Hardened Docker Execution Backend
 - Implement `DockerIsolatedBackend` (non-root, read-only rootfs, dropped caps,

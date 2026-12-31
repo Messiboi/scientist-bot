@@ -12,6 +12,7 @@ from .config_parsers import (
     parse_toml_config,
     parse_yaml_config,
 )
+from .docker_backend import DockerExecutionPolicy, DockerIsolatedBackend
 from .execution_backend import (
     AxonOSAccountingRecord,
     AxonOSJobSpec,
@@ -76,6 +77,8 @@ __all__ = [
     "CompletionRequest",
     "CompletionResponse",
     "ConfigParseError",
+    "DockerExecutionPolicy",
+    "DockerIsolatedBackend",
     "ExecutionBackend",
     "FileParseOutput",
     "GitHubRepoAcquirer",

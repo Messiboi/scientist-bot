@@ -72,3 +72,10 @@ A core design rule of Scientist Bot is:
    scanner, NOT full R grammar equivalence or native `base::parse()`. Dynamic
    evaluation, S3/S4 dispatch, and non-standard evaluation are not resolved.
    Unverified package versions remain `unresolved`; no lockfile is guessed.
+10. **Independent Brier-score verification & multi-gate human approval:**
+    `evaluate_brier_predictions()` independently recomputes binary Brier score
+    (`mean((p_i - y_i)^2)`) from raw label/probability CSVs with strict range,
+    finiteness, and ID checks, keeping probability calibration strictly separate
+    from threshold-dependent metrics. Real container runs additionally require
+    all three explicit decisions in `ScientificApprovalPacket` to be signed
+    `approved` by a human alongside a pinned `@sha256:...` image digest.

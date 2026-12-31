@@ -2,8 +2,8 @@
 
 **Evidence-backed scientific research and reproducibility workbench.**
 
-> **Project maturity:** Pre-Alpha (Milestone 4C complete — R Scientific
-> Intelligence & Dataset Audit Engine). Scientist Bot provides a local-first,
+> **Project maturity:** Pre-Alpha (Milestone 4D complete — Execution Safety,
+> Human Approval Packet & Isolated R Runtime Preparation). Scientist Bot provides a local-first,
 > **zero-cost** foundation with typed contracts, SHA-256 provenance, deterministic
 > validation, an independent metric evaluator, a Scientific Tool Intelligence
 > Registry, Scientific Knowledge Graph schemas, an optional local **OpenDataLoader
@@ -82,9 +82,13 @@ LLM is never the sole authority on whether a result is correct.
 - **Deterministic cross-artifact validator** (`validate_run_directory`) that
   detects missing artifacts, schema violations, hash-chain breaks, tampered files,
   missing approval records, and inconsistent report claims.
-- **Independent OLS metric evaluator** that recomputes RMSE, MAE, and R² directly
-  from raw input CSV and saved predictions, flagging disagreement if the runner
-  misreports its metric.
+- **Independent OLS & Brier metric evaluators** that recompute RMSE, MAE, R², and
+  binary Brier score directly from raw input CSV and saved predictions, flagging
+  disagreement if the runner misreports its metric.
+- **Hardened `DockerIsolatedBackend` (mock-tested, unlaunched) & 3-decision
+  `ScientificApprovalPacket`:** enforces immutable `@sha256:...` image digests,
+  non-root, read-only rootfs, `--network none`, `--cap-drop ALL`, SHA-256 input
+  binding, and explicit human sign-off (`pending` by default for Case A).
 - **Model-independent adapter interfaces** for LLMs (`ModelProvider`), paper
   parsers (`PaperParser`), literature retrieval (`LiteratureRetriever`), static
   repo inspection (`RepoInspector`), execution backends (`ExecutionBackend`),

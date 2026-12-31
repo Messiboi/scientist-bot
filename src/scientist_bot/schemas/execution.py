@@ -80,6 +80,79 @@ class ApprovalRecord(BaseModel):
         return self
 
 
+DecisionStatus = Literal["pending", "approved", "rejected", "needs_more_evidence"]
+
+
+class ScientificApprovalDecision(BaseModel):
+    """One explicit human approval decision inside a multi-gate approval packet."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision_id: Literal[
+        "paper_reproduction_scope",
+        "primary_metric_and_tolerance",
+        "controlled_execution_scope",
+    ]
+    title: str = Field(..., min_length=1)
+    status: DecisionStatus = "pending"
+    approver: str | None = None
+    decided_at_utc: str | None = None
+    evidence_references: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def validate_human_decision(self) -> ScientificApprovalDecision:
+        if self.status in {"approved", "rejected"}:
+            if not self.approver or not self.approver.strip():
+                raise ValueError(
+                    f"decision {self.decision_id!r} with status {self.status!r} requires approver"
+                )
+            if not self.decided_at_utc or not self.decided_at_utc.strip():
+                raise ValueError(
+                    f"decision {self.decision_id!r} with status {self.status!r} "
+                    "requires decided_at_utc"
+                )
+        return self
+
+
+class ScientificApprovalPacket(BaseModel):
+    """Multi-decision human approval packet (defaults strictly to ``pending``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    packet_id: str = Field(..., min_length=1)
+    study_doi: str = Field(..., min_length=1)
+    paper_pdf_sha256: SHA256Str
+    repository_url: str = Field(..., min_length=1)
+    repository_commit: str = Field(..., min_length=1)
+    dataset_doi: str = Field(..., min_length=1)
+    dataset_sha256: SHA256Str
+    target_frozen: bool = False
+    decisions: list[ScientificApprovalDecision] = Field(..., min_length=3, max_length=3)
+    unresolved_blockers: list[str] = Field(default_factory=list)
+    created_at_utc: str = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def validate_unique_decisions(self) -> ScientificApprovalPacket:
+        ids = [d.decision_id for d in self.decisions]
+        expected = {
+            "paper_reproduction_scope",
+            "primary_metric_and_tolerance",
+            "controlled_execution_scope",
+        }
+        if set(ids) != expected or len(ids) != 3:
+            raise ValueError(
+                "approval packet must contain exactly one decision for each of: "
+                + ", ".join(sorted(expected))
+            )
+        return self
+
+    def all_approved(self) -> bool:
+        """Return True strictly when every required decision is explicitly human-approved."""
+        return all(d.status == "approved" for d in self.decisions)
+
+
 class ExecutionManifest(BaseModel):
     """Frozen, inspectable manifest describing a single experiment execution."""
 

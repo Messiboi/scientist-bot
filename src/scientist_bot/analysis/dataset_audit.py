@@ -11,11 +11,12 @@ Guarantees:
 from __future__ import annotations
 
 import csv
+import io
 import math
 from collections import Counter
 from pathlib import Path
 
-from scientist_bot.core.hashing import sha256_file
+from scientist_bot.core.hashing import sha256_bytes
 from scientist_bot.schemas.dataset_audit import (
     ColumnProfile,
     DatasetAuditReport,
@@ -127,10 +128,35 @@ def _profile_column(index: int, name: str, values: list[str]) -> ColumnProfile:
     )
 
 
-def _read_csv_rows(path: Path, *, delimiter: str = ",") -> list[list[str]]:
-    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as handle:
-        reader = csv.reader(handle, delimiter=delimiter)
-        return list(reader)
+def _read_csv_bytes_and_rows(
+    path: Path, *, delimiter: str = ",", max_bytes: int = DEFAULT_MAX_DATASET_BYTES
+) -> tuple[str, int, list[list[str]]]:
+    """Read raw CSV bytes once, hash them, enforce size limit and strict UTF-8 decoding.
+
+    Reading the bytes once prevents TOCTOU races between hashing and parsing, and
+    strict UTF-8 decoding guarantees invalid bytes are rejected rather than silently
+    transformed into replacement characters.
+    """
+    if path.is_symlink():
+        raise ValueError(f"Refusing to follow symlink for dataset operation: {path}")
+    if not path.is_file():
+        raise FileNotFoundError(f"Dataset file does not exist: {path}")
+    size_bytes = path.stat().st_size
+    if size_bytes > max_bytes:
+        raise ValueError(f"Dataset exceeds max_bytes limit ({size_bytes} > {max_bytes}): {path}")
+    raw = path.read_bytes()
+    if len(raw) > max_bytes:
+        raise ValueError(f"Dataset grew beyond max_bytes limit ({len(raw)} > {max_bytes}): {path}")
+    actual_sha = sha256_bytes(raw)
+    try:
+        text = raw.decode("utf-8-sig", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"Dataset {path.name} (sha256={actual_sha[:12]}...) contains invalid UTF-8 bytes "
+            f"at offset {exc.start}: {exc.reason}. Refusing to silently replace bytes."
+        ) from exc
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    return actual_sha, len(raw), list(reader)
 
 
 def audit_csv_dataset(
@@ -147,15 +173,9 @@ def audit_csv_dataset(
     max_bytes: int = DEFAULT_MAX_DATASET_BYTES,
 ) -> DatasetAuditReport:
     """Audit a CSV dataset independently for schema, integrity, hashes, and balance."""
-    if path.is_symlink():
-        raise ValueError(f"Refusing to follow symlink for dataset audit: {path}")
-    if not path.is_file():
-        raise FileNotFoundError(f"Dataset file does not exist: {path}")
-    size_bytes = path.stat().st_size
-    if size_bytes > max_bytes:
-        raise ValueError(f"Dataset exceeds max_bytes limit ({size_bytes} > {max_bytes}): {path}")
-
-    actual_sha = sha256_file(path)
+    actual_sha, size_bytes, rows = _read_csv_bytes_and_rows(
+        path, delimiter=delimiter, max_bytes=max_bytes
+    )
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -164,7 +184,6 @@ def audit_csv_dataset(
             f"SHA-256 mismatch: expected {expected_sha256[:12]}..., got {actual_sha[:12]}..."
         )
 
-    rows = _read_csv_rows(path, delimiter=delimiter)
     if not rows:
         errors.append("CSV file is empty.")
         return DatasetAuditReport(
@@ -301,19 +320,13 @@ def compare_csv_datasets(
     cand_has_header: bool = True,
     ref_columns: list[str] | None = None,
     numeric_tol: float = 1e-12,
+    max_bytes: int = DEFAULT_MAX_DATASET_BYTES,
 ) -> DatasetComparisonReport:
     """Cell-by-cell comparison between a canonical dataset and a candidate copy."""
-    if reference_path.is_symlink() or candidate_path.is_symlink():
-        raise ValueError("Refusing to follow symlink during dataset comparison.")
-    if not reference_path.is_file():
-        raise FileNotFoundError(f"Reference dataset does not exist: {reference_path}")
-    if not candidate_path.is_file():
-        raise FileNotFoundError(f"Candidate dataset does not exist: {candidate_path}")
-
-    ref_sha = sha256_file(reference_path)
-    cand_sha = sha256_file(candidate_path)
-    ref_rows_all = _read_csv_rows(reference_path)
-    cand_rows_all = _read_csv_rows(candidate_path)
+    ref_sha, _ref_size, ref_rows_all = _read_csv_bytes_and_rows(reference_path, max_bytes=max_bytes)
+    cand_sha, _cand_size, cand_rows_all = _read_csv_bytes_and_rows(
+        candidate_path, max_bytes=max_bytes
+    )
 
     structural_diffs: list[str] = []
     notes: list[str] = []

@@ -74,7 +74,7 @@ Zero-cost policy check: **PASS** (zero paid APIs, cards, KYC, or cloud costs).
 Acquired safely via `scientist inspect-repo` (no checkout, no hooks, no LFS, zero execution):
 - **Resolved SHA:** `788f6280c2bc823d55885b0044ba18a564e24ef1` (exact match)
 - **Files:** `8` (`2,172,530` bytes), `0` symlinks, `0` LFS pointers
-- **Static analyzer limitation (honest finding):** `scientist inspect-repo` reported `0` configs/entrypoints/settings/dependencies because Scientist Bot does not yet have a static **R parser**; all R findings below were inspected statically as read-only text.
+- **Historical Milestone 4A note:** At Milestone 4A time, `scientist inspect-repo` reported `0` R configs/entrypoints/settings/dependencies because no static R parser existed yet; Milestone 4C added `r_lexical_static_v1` (see Section 10 below for the automated revalidation).
 
 | File | SHA-256 |
 | --- | --- |
@@ -122,7 +122,7 @@ Acquired safely via `scientist inspect-repo` (no checkout, no hooks, no LFS, zer
 5. **README directory layout mismatch:** Claims `data/`, `R/`, `results/` subdirectories; actual repo is flat.
 6. **Typo in figure filenames:** `Fig 2..tif`, `Fig 3..tif`, `Fig 4..tif`.
 7. **MIT `LICENSE` vs README text:** `README.md` informally states *"academic and research purposes"*; actual `LICENSE` file is MIT.
-8. **Missing local R runtime / static R parser:** Not executed in this phase; Scientist Bot needs an optional R static parser before automated R config audits.
+8. **Missing local R runtime:** `R`/`Rscript` is not installed locally; static R analysis (`r_lexical_static_v1`) was added in Milestone 4C (Section 10). See [CASE_A_APPROVAL_PACKET.md](CASE_A_APPROVAL_PACKET.md) and [CASE_A_R_DEPENDENCY_PROVENANCE.md](CASE_A_R_DEPENDENCY_PROVENANCE.md) for current approval state (all decisions `pending`).
 
 ---
 
