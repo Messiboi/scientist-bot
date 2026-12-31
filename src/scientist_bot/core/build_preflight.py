@@ -17,14 +17,21 @@ import json
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from scientist_bot.core.hashing import sha256_bytes, sha256_canonical_json
 from scientist_bot.core.input_snapshot import _assert_no_symlink_components, _read_regular_bytes
 from scientist_bot.schemas.execution import (
+    CASE_A_DIRECT_R_PACKAGES,
     BuildAuthorizationManifest,
     BuildAuthorizationRecord,
+    RuntimeBuildRecord,
+    hash_build_manifest,
 )
 
 DEFAULT_MAX_PREFLIGHT_BYTES = 20 * 1024 * 1024
+DEFAULT_BUILD_MANIFEST_REL_PATH = "docker/case_a/build_authorization_manifest.json"
+DEFAULT_BUILD_AUTH_RECORD_REL_PATH = "docker/case_a/build_authorization_record.json"
 
 BASE_AND_RECOMMENDED_R_PACKAGES: frozenset[str] = frozenset(
     {
@@ -130,51 +137,119 @@ def _verify_dockerignore_allowlist(raw: bytes, *, allowed_files: set[str]) -> li
     return errors
 
 
+def load_persisted_build_authorization(
+    repo_root: Path,
+    *,
+    manifest_rel_path: str = DEFAULT_BUILD_MANIFEST_REL_PATH,
+    auth_record_rel_path: str = DEFAULT_BUILD_AUTH_RECORD_REL_PATH,
+    max_bytes: int = DEFAULT_MAX_PREFLIGHT_BYTES,
+) -> tuple[BuildAuthorizationManifest, BuildAuthorizationRecord]:
+    """Strictly load persisted build manifest and authorization record from inside ``repo_root``."""
+    m_raw, _m_sha = _read_repo_file_strict(
+        repo_root, manifest_rel_path, label="build_authorization_manifest_path", max_bytes=max_bytes
+    )
+    a_raw, _a_sha = _read_repo_file_strict(
+        repo_root,
+        auth_record_rel_path,
+        label="build_authorization_record_path",
+        max_bytes=max_bytes,
+    )
+    persisted_manifest = BuildAuthorizationManifest.model_validate_json(
+        m_raw.decode("utf-8", errors="strict")
+    )
+    persisted_auth = BuildAuthorizationRecord.model_validate_json(
+        a_raw.decode("utf-8", errors="strict")
+    )
+    return persisted_manifest, persisted_auth
+
+
 def verify_build_authorization_preflight(
     repo_root: Path,
-    manifest: BuildAuthorizationManifest,
-    auth_record: BuildAuthorizationRecord,
+    manifest: BuildAuthorizationManifest | None = None,
+    auth_record: BuildAuthorizationRecord | None = None,
     *,
+    manifest_rel_path: str = DEFAULT_BUILD_MANIFEST_REL_PATH,
+    auth_record_rel_path: str = DEFAULT_BUILD_AUTH_RECORD_REL_PATH,
     ppm_binary_rel_path: str | None = None,
     ubuntu_apt_rel_path: str | None = None,
     ppm_source_packages_file: Path | None = None,
     max_bytes: int = DEFAULT_MAX_PREFLIGHT_BYTES,
 ) -> list[str]:
-    """Verify build authorization readiness AND actual repository file bytes on disk."""
-    errors = list(auth_record.validate_build_readiness(manifest))
+    """Verify persisted build authorization files AND actual repository file bytes on disk.
+
+    In-memory ``manifest`` / ``auth_record`` arguments cannot bypass the persisted JSON files:
+    both persisted artifacts are always loaded strictly from disk (rejecting symlinks and path
+    traversal), parsed via Pydantic schemas, and compared canonically against any supplied objects.
+    """
+    errors: list[str] = []
+
+    # 0. Load and bind to the actual persisted approval artifacts on disk.
+    try:
+        persisted_manifest, persisted_auth = load_persisted_build_authorization(
+            repo_root,
+            manifest_rel_path=manifest_rel_path,
+            auth_record_rel_path=auth_record_rel_path,
+            max_bytes=max_bytes,
+        )
+    except (OSError, ValueError, UnicodeDecodeError, ValidationError) as exc:
+        return [f"persisted build authorization artifact verification failed: {exc}"]
+
+    if manifest is not None and hash_build_manifest(manifest) != hash_build_manifest(
+        persisted_manifest
+    ):
+        errors.append(
+            "supplied BuildAuthorizationManifest does not match persisted file "
+            f"{manifest_rel_path!r} (in-memory override rejected)"
+        )
+    if auth_record is not None and auth_record.model_dump() != persisted_auth.model_dump():
+        errors.append(
+            "supplied BuildAuthorizationRecord does not match persisted file "
+            f"{auth_record_rel_path!r} (in-memory override rejected)"
+        )
+
+    # All subsequent checks run strictly against the persisted on-disk objects.
+    manifest_checked = persisted_manifest
+    auth_checked = persisted_auth
+    errors.extend(auth_checked.validate_build_readiness(manifest_checked))
 
     # 1. Verify Dockerfile bytes directly from disk.
     try:
         _df_bytes, df_sha = _read_repo_file_strict(
-            repo_root, manifest.dockerfile_path, label="dockerfile_path", max_bytes=max_bytes
+            repo_root,
+            manifest_checked.dockerfile_path,
+            label="dockerfile_path",
+            max_bytes=max_bytes,
         )
-        if df_sha != manifest.dockerfile_sha256:
+        if df_sha != manifest_checked.dockerfile_sha256:
             errors.append(
                 f"Dockerfile SHA-256 mismatch: disk={df_sha!r} != "
-                f"manifest={manifest.dockerfile_sha256!r}"
+                f"manifest={manifest_checked.dockerfile_sha256!r}"
             )
     except (OSError, ValueError) as exc:
         errors.append(f"Dockerfile verification failed: {exc}")
 
     # 2. Verify optional build script bytes directly from disk.
-    if manifest.build_script_path is not None and manifest.build_script_sha256 is not None:
+    if (
+        manifest_checked.build_script_path is not None
+        and manifest_checked.build_script_sha256 is not None
+    ):
         try:
             _bs_bytes, bs_sha = _read_repo_file_strict(
                 repo_root,
-                manifest.build_script_path,
+                manifest_checked.build_script_path,
                 label="build_script_path",
                 max_bytes=max_bytes,
             )
-            if bs_sha != manifest.build_script_sha256:
+            if bs_sha != manifest_checked.build_script_sha256:
                 errors.append(
                     f"build script SHA-256 mismatch: disk={bs_sha!r} != "
-                    f"manifest={manifest.build_script_sha256!r}"
+                    f"manifest={manifest_checked.build_script_sha256!r}"
                 )
         except (OSError, ValueError) as exc:
             errors.append(f"build script verification failed: {exc}")
 
     # 3. Verify committed PPM binary evidence manifest & embedded source canonical hash.
-    ppm_rel = ppm_binary_rel_path or manifest.ppm_binary_manifest_path
+    ppm_rel = ppm_binary_rel_path or manifest_checked.ppm_binary_manifest_path
     if not ppm_rel:
         errors.append("missing ppm_binary_manifest_path for byte-level evidence verification")
     else:
@@ -185,16 +260,16 @@ def verify_build_authorization_preflight(
             ppm_cd, ppm_errs = _verify_canonical_evidence_json(
                 ppm_raw,
                 label="ppm_binary_manifest",
-                expected_canonical_sha256=manifest.ppm_binary_manifest_sha256,
+                expected_canonical_sha256=manifest_checked.ppm_binary_manifest_sha256,
             )
             errors.extend(ppm_errs)
             if ppm_cd is not None:
                 embedded_src = ppm_cd.get("source_canonical_sha256")
-                if embedded_src != manifest.ppm_source_canonical_sha256:
+                if embedded_src != manifest_checked.ppm_source_canonical_sha256:
                     errors.append(
                         f"PPM binary manifest source_canonical_sha256 ({embedded_src!r}) != "
                         f"manifest.ppm_source_canonical_sha256 "
-                        f"({manifest.ppm_source_canonical_sha256!r})"
+                        f"({manifest_checked.ppm_source_canonical_sha256!r})"
                     )
                 if ppm_source_packages_file is not None:
                     raw_src_bytes = _read_regular_bytes(
@@ -211,7 +286,7 @@ def verify_build_authorization_preflight(
             errors.append(f"PPM binary manifest verification failed: {exc}")
 
     # 4. Verify committed Ubuntu apt evidence manifest.
-    apt_rel = ubuntu_apt_rel_path or manifest.ubuntu_apt_manifest_path
+    apt_rel = ubuntu_apt_rel_path or manifest_checked.ubuntu_apt_manifest_path
     if not apt_rel:
         errors.append("missing ubuntu_apt_manifest_path for byte-level evidence verification")
     else:
@@ -222,35 +297,35 @@ def verify_build_authorization_preflight(
             _apt_cd, apt_errs = _verify_canonical_evidence_json(
                 apt_raw,
                 label="ubuntu_apt_manifest",
-                expected_canonical_sha256=manifest.ubuntu_apt_manifest_sha256,
+                expected_canonical_sha256=manifest_checked.ubuntu_apt_manifest_sha256,
             )
             errors.extend(apt_errs)
         except (OSError, ValueError) as exc:
             errors.append(f"Ubuntu apt manifest verification failed: {exc}")
 
     # 5. Verify .dockerignore and exact declared build-context files.
-    if manifest.dockerignore_path and manifest.dockerignore_sha256:
+    if manifest_checked.dockerignore_path and manifest_checked.dockerignore_sha256:
         try:
             di_raw, di_sha = _read_repo_file_strict(
                 repo_root,
-                manifest.dockerignore_path,
+                manifest_checked.dockerignore_path,
                 label="dockerignore_path",
                 max_bytes=max_bytes,
             )
-            if di_sha != manifest.dockerignore_sha256:
+            if di_sha != manifest_checked.dockerignore_sha256:
                 errors.append(
                     f".dockerignore SHA-256 mismatch: disk={di_sha!r} != "
-                    f"manifest={manifest.dockerignore_sha256!r}"
+                    f"manifest={manifest_checked.dockerignore_sha256!r}"
                 )
             errors.extend(
                 _verify_dockerignore_allowlist(
-                    di_raw, allowed_files=set(manifest.docker_build_context_files.keys())
+                    di_raw, allowed_files=set(manifest_checked.docker_build_context_files.keys())
                 )
             )
         except (OSError, ValueError) as exc:
             errors.append(f".dockerignore verification failed: {exc}")
 
-    for ctx_rel, expected_sha in sorted(manifest.docker_build_context_files.items()):
+    for ctx_rel, expected_sha in sorted(manifest_checked.docker_build_context_files.items()):
         try:
             _ctx_raw, ctx_sha = _read_repo_file_strict(
                 repo_root, ctx_rel, label=f"docker_build_context[{ctx_rel}]", max_bytes=max_bytes
@@ -367,3 +442,84 @@ def compare_installed_packages_to_manifest(
         "unexpected_packages": unexpected_packages,
         "base_recommended_packages": base_recommended,
     }
+
+
+def verify_runtime_build_evidence(
+    record: RuntimeBuildRecord,
+    *,
+    manifest: BuildAuthorizationManifest,
+    auth_record: BuildAuthorizationRecord,
+    ppm_manifest_path: Path,
+    installed_packages_file: Path,
+    closure_report_file: Path,
+    required_direct_packages: tuple[str, ...] = CASE_A_DIRECT_R_PACKAGES,
+    expected_closure_count: int = 118,
+) -> list[str]:
+    """Recompute and bind post-build package-closure evidence directly from disk bytes.
+
+    Prevents accepting arbitrary summary counts inside ``RuntimeBuildRecord`` without
+    verifying the actual ``installed_packages.csv`` and closure comparison report files.
+    """
+    errors = list(
+        record.validate_against_build(
+            manifest=manifest,
+            auth_record=auth_record,
+            required_direct_packages=required_direct_packages,
+            expected_closure_count=expected_closure_count,
+        )
+    )
+
+    try:
+        expected_packages = load_expected_ppm_packages(ppm_manifest_path)
+    except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError, KeyError) as exc:
+        errors.append(f"failed to load expected PPM manifest: {exc}")
+        return errors
+
+    if len(expected_packages) != expected_closure_count:
+        errors.append(
+            f"expected PPM manifest contains {len(expected_packages)} packages "
+            f"(expected {expected_closure_count})"
+        )
+
+    try:
+        inv_bytes = _read_regular_bytes(installed_packages_file, label="installed_packages_file")
+        inv_sha = sha256_bytes(inv_bytes)
+        if record.installed_packages_sha256 != inv_sha:
+            errors.append(
+                f"installed_packages_sha256 mismatch: record={record.installed_packages_sha256!r} "
+                f"!= disk={inv_sha!r}"
+            )
+        installed_rows = parse_installed_packages_csv(inv_bytes)
+        recomputed_cmp = compare_installed_packages_to_manifest(expected_packages, installed_rows)
+    except (OSError, ValueError) as exc:
+        errors.append(f"installed_packages.csv verification failed: {exc}")
+        return errors
+
+    if not recomputed_cmp["closure_exact_match"]:
+        errors.append(
+            f"recomputed package closure comparison failed: counts={recomputed_cmp['counts']}"
+        )
+    if record.package_comparison_summary != recomputed_cmp["counts"]:
+        errors.append(
+            "record.package_comparison_summary does not match recomputed comparison counts: "
+            f"record={record.package_comparison_summary!r} != "
+            f"recomputed={recomputed_cmp['counts']!r}"
+        )
+
+    try:
+        rep_bytes = _read_regular_bytes(closure_report_file, label="closure_report_file")
+        rep_sha = sha256_bytes(rep_bytes)
+        if record.installed_closure_report_sha256 != rep_sha:
+            errors.append(
+                "installed_closure_report_sha256 mismatch: "
+                f"record={record.installed_closure_report_sha256!r} != disk={rep_sha!r}"
+            )
+        parsed_report = json.loads(rep_bytes.decode("utf-8", errors="strict"))
+        if sha256_canonical_json(parsed_report) != sha256_canonical_json(recomputed_cmp):
+            errors.append(
+                "closure report JSON does not match recomputed installed-package comparison"
+            )
+    except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        errors.append(f"closure report verification failed: {exc}")
+
+    return errors

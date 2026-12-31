@@ -697,20 +697,24 @@ class RuntimeBuildRecord(BaseModel):
         if not summary:
             errors.append("missing package_comparison_summary for 118-package closure")
         else:
-            if summary.get("missing", -1) != 0:
-                errors.append(
-                    f"package comparison reports missing={summary.get('missing')} (must be 0)"
-                )
-            if summary.get("version_mismatches", -1) != 0:
-                errors.append(
-                    "package comparison reports "
-                    f"version_mismatches={summary.get('version_mismatches')} (must be 0)"
-                )
-            if summary.get("exact_matches", -1) != expected_closure_count:
-                errors.append(
-                    f"package comparison exact_matches={summary.get('exact_matches')} "
-                    f"(expected {expected_closure_count})"
-                )
+            required_counts = {
+                "expected_total": expected_closure_count,
+                "exact_matches": expected_closure_count,
+                "missing": 0,
+                "version_mismatches": 0,
+                "unexpected": 0,
+            }
+            for key, expected_val in required_counts.items():
+                actual_val = summary.get(key)
+                if isinstance(actual_val, bool) or not isinstance(actual_val, int):
+                    errors.append(
+                        f"package comparison missing or non-integer {key!r} "
+                        f"(expected {expected_val})"
+                    )
+                elif actual_val != expected_val:
+                    errors.append(
+                        f"package comparison reports {key}={actual_val} (expected {expected_val})"
+                    )
         return errors
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 from pathlib import Path
@@ -15,6 +16,7 @@ from scientist_bot.core.build_preflight import (
     load_expected_ppm_packages,
     parse_installed_packages_csv,
     verify_build_authorization_preflight,
+    verify_runtime_build_evidence,
 )
 from scientist_bot.core.hashing import sha256_file
 from scientist_bot.core.input_snapshot import prepare_execution_input_snapshot
@@ -281,8 +283,12 @@ def test_committed_build_authorization_artifacts_are_pending_and_hash_bound() ->
     )
     assert ready_ba.validate_build_readiness(ready_bm) == []
 
-    # Real byte-level preflight verification against committed repo files passes cleanly.
-    assert verify_build_authorization_preflight(_REPO_ROOT, ready_bm, ready_ba) == []
+    # CRITICAL M4D.10 regression: in-memory ready/approved objects MUST FAIL while the
+    # persisted repo files remain 'proposal_unbuilt' and 'pending'.
+    in_mem_errs = verify_build_authorization_preflight(_REPO_ROOT, ready_bm, ready_ba)
+    assert any("in-memory override rejected" in e for e in in_mem_errs)
+    assert any("ready_for_build_approval" in e for e in in_mem_errs)
+    assert any("must be 'approved'" in e for e in in_mem_errs)
 
     # Tampering with Dockerfile, build script, or package evidence hash MUST FAIL.
     for field, value in (
@@ -296,6 +302,7 @@ def test_committed_build_authorization_artifacts_are_pending_and_hash_bound() ->
         assert any("does not match canonical hash" in e for e in tamper_errs)
 
     # Tampering with build script hash (even when manifest hash is recomputed) fails preflight!
+    # Also note: persisted repo files must remain unapproved.
     bs_bm = ready_bm.model_copy(
         update={
             "build_script_path": "docker/case_a/Dockerfile",
@@ -304,7 +311,7 @@ def test_committed_build_authorization_artifacts_are_pending_and_hash_bound() ->
     )
     bs_ba = ready_ba.model_copy(update={"build_manifest_sha256": hash_build_manifest(bs_bm)})
     bs_errs = verify_build_authorization_preflight(_REPO_ROOT, bs_bm, bs_ba)
-    assert any("build script SHA-256 mismatch" in e for e in bs_errs)
+    assert any("in-memory override rejected" in e for e in bs_errs)
 
     # Hard Literal[False] locks reject granting execution/network/GPU/paid authority.
     with pytest.raises(ValidationError):
@@ -409,11 +416,15 @@ def test_case_a_dataset_comparison_evidence_integrity() -> None:
     assert rt["dataset_selection_proposal"]["comparison_report_sha256"] == sha256_file(cmp_path)
 
 
-def test_build_preflight_rejects_symlinks_and_undeclared_dockerignore(tmp_path: Path) -> None:
+def _materialize_temp_build_repo(
+    tmp_path: Path,
+    *,
+    manifest_status: str = "ready_for_build_approval",
+    auth_status: str = "approved",
+) -> tuple[Path, BuildAuthorizationManifest, BuildAuthorizationRecord]:
     bm = BuildAuthorizationManifest.model_validate_json(
         (_REPO_ROOT / "docker" / "case_a" / "build_authorization_manifest.json").read_text()
     )
-    # Build an isolated copy of the minimal build context inside tmp_path.
     df = tmp_path / "docker" / "case_a" / "Dockerfile"
     df.parent.mkdir(parents=True)
     df.write_bytes((_REPO_ROOT / "docker" / "case_a" / "Dockerfile").read_bytes())
@@ -424,40 +435,153 @@ def test_build_preflight_rejects_symlinks_and_undeclared_dockerignore(tmp_path: 
     ppm_dest.write_bytes((_REPO_ROOT / bm.ppm_binary_manifest_path).read_bytes())  # type: ignore[operator]
     apt_dest.write_bytes((_REPO_ROOT / bm.ubuntu_apt_manifest_path).read_bytes())  # type: ignore[operator]
 
-    # Case 1: .dockerignore allowlists an undeclared secret/data file -> MUST FAIL.
-    bad_di = tmp_path / ".dockerignore"
+    di = tmp_path / ".dockerignore"
+    di.write_bytes((_REPO_ROOT / ".dockerignore").read_bytes())
+
+    persisted_bm = bm.model_copy(update={"status": manifest_status})
+    persisted_bm_sha = hash_build_manifest(persisted_bm)
+    persisted_ba = BuildAuthorizationRecord(
+        build_id=persisted_bm.build_id,
+        status=auth_status,
+        build_manifest_sha256=persisted_bm_sha,
+        approver="alice" if auth_status in {"approved", "rejected"} else None,
+        decided_at_utc="2026-12-31T12:00:00+00:00"
+        if auth_status in {"approved", "rejected"}
+        else None,
+    )
+    (tmp_path / "docker" / "case_a" / "build_authorization_manifest.json").write_text(
+        json.dumps(persisted_bm.model_dump(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (tmp_path / "docker" / "case_a" / "build_authorization_record.json").write_text(
+        json.dumps(persisted_ba.model_dump(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return tmp_path, persisted_bm, persisted_ba
+
+
+def test_build_preflight_persisted_files_symlinks_and_dockerignore(tmp_path: Path) -> None:
+    repo, ready_bm, ready_ba = _materialize_temp_build_repo(tmp_path)
+
+    # Matching persisted ready/approved files + valid evidence files PASS.
+    assert verify_build_authorization_preflight(repo, ready_bm, ready_ba) == []
+    assert verify_build_authorization_preflight(repo) == []
+
+    # Tampering with persisted build_authorization_record.json MUST FAIL.
+    auth_file = repo / "docker" / "case_a" / "build_authorization_record.json"
+    orig_auth_text = auth_file.read_text(encoding="utf-8")
+    tampered_auth = ready_ba.model_copy(update={"approver": "mallory"})
+    auth_file.write_text(json.dumps(tampered_auth.model_dump(), indent=2), encoding="utf-8")
+    tamper_errs = verify_build_authorization_preflight(repo, ready_bm, ready_ba)
+    assert any("build_authorization_record.json" in e for e in tamper_errs)
+    auth_file.write_text(orig_auth_text, encoding="utf-8")
+
+    # Tampering with persisted build_authorization_manifest.json MUST FAIL.
+    bm_file = repo / "docker" / "case_a" / "build_authorization_manifest.json"
+    orig_bm_text = bm_file.read_text(encoding="utf-8")
+    tampered_bm = ready_bm.model_copy(update={"dockerfile_sha256": "f" * 64})
+    bm_file.write_text(json.dumps(tampered_bm.model_dump(), indent=2), encoding="utf-8")
+    bm_errs = verify_build_authorization_preflight(repo, ready_bm, ready_ba)
+    assert any("build_authorization_manifest.json" in e for e in bm_errs)
+    assert any("Dockerfile SHA-256 mismatch" in e for e in bm_errs)
+    bm_file.write_text(orig_bm_text, encoding="utf-8")
+
+    # .dockerignore allowlisting undeclared secret/data file -> MUST FAIL.
+    bad_di = repo / ".dockerignore"
     bad_di.write_text(
         "*\n!docker/case_a/Dockerfile\n"
         "!docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json\n"
         "!data.csv\n",
         encoding="utf-8",
     )
-    ready_bm = bm.model_copy(
-        update={
-            "status": "ready_for_build_approval",
-            "dockerignore_sha256": sha256_file(bad_di),
-        }
-    )
-    ready_ba = BuildAuthorizationRecord(
-        build_id=ready_bm.build_id,
-        status="approved",
-        build_manifest_sha256=hash_build_manifest(ready_bm),
-        approver="alice",
-        decided_at_utc="2026-12-31T12:00:00+00:00",
-    )
-    di_errs = verify_build_authorization_preflight(tmp_path, ready_bm, ready_ba)
+    di_bm = ready_bm.model_copy(update={"dockerignore_sha256": sha256_file(bad_di)})
+    di_ba = ready_ba.model_copy(update={"build_manifest_sha256": hash_build_manifest(di_bm)})
+    bm_file.write_text(json.dumps(di_bm.model_dump(), indent=2), encoding="utf-8")
+    auth_file.write_text(json.dumps(di_ba.model_dump(), indent=2), encoding="utf-8")
+    di_errs = verify_build_authorization_preflight(repo, di_bm, di_ba)
     assert any("undeclared file(s): data.csv" in e for e in di_errs)
 
-    # Case 2: Dockerfile replaced with a symlink -> MUST FAIL.
-    outside = tmp_path / "outside_dockerfile"
+    # Restore valid .dockerignore, then replace Dockerfile with symlink -> MUST FAIL.
+    bad_di.write_bytes((_REPO_ROOT / ".dockerignore").read_bytes())
+    bm_file.write_text(orig_bm_text, encoding="utf-8")
+    auth_file.write_text(orig_auth_text, encoding="utf-8")
+    df = repo / "docker" / "case_a" / "Dockerfile"
+    outside = repo / "outside_dockerfile"
     outside.write_bytes(df.read_bytes())
     df.unlink()
     df.symlink_to(outside)
-    sym_errs = verify_build_authorization_preflight(tmp_path, ready_bm, ready_ba)
+    sym_errs = verify_build_authorization_preflight(repo, ready_bm, ready_ba)
     assert any("symlink" in e.lower() for e in sym_errs)
 
+    # Replacing persisted authorization file with symlink -> MUST FAIL.
+    df.unlink()
+    df.write_bytes(outside.read_bytes())
+    auth_outside = repo / "outside_auth.json"
+    auth_outside.write_text(orig_auth_text, encoding="utf-8")
+    auth_file.unlink()
+    auth_file.symlink_to(auth_outside)
+    auth_sym_errs = verify_build_authorization_preflight(repo)
+    assert any("symlink" in e.lower() for e in auth_sym_errs)
 
-def test_runtime_build_record_and_118_package_closure_comparator() -> None:
+
+def test_guarded_build_entrypoint_fails_closed(tmp_path: Path) -> None:
+    script_path = _REPO_ROOT / "scripts" / "build_case_a_runtime.py"
+    spec = importlib.util.spec_from_file_location("build_case_a_runtime", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    calls: list[list[str]] = []
+
+    def fake_runner(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    # Real repo (proposal_unbuilt / pending) MUST fail closed even with --execute-build!
+    blocked_real = mod.run_guarded_case_a_build(
+        _REPO_ROOT,
+        execute_build=True,
+        acknowledge_undeclared_network_isolation=True,
+        runner=fake_runner,
+    )
+    assert blocked_real["status"] == "blocked"
+    assert blocked_real["docker_invoked"] is False
+    assert calls == []
+
+    # Temp repo with ready/approved persisted files:
+    repo, _bm, _ba = _materialize_temp_build_repo(tmp_path)
+    # 1) Default dry run never invokes Docker.
+    dry = mod.run_guarded_case_a_build(repo, runner=fake_runner)
+    assert dry["status"] == "preflight_passed_dry_run"
+    assert dry["docker_invoked"] is False
+    assert calls == []
+
+    # 2) execute_build=True without network acknowledgment fails closed!
+    no_ack = mod.run_guarded_case_a_build(repo, execute_build=True, runner=fake_runner)
+    assert no_ack["status"] == "blocked"
+    assert no_ack["docker_invoked"] is False
+    assert any("declaration_only_not_enforced" in e for e in no_ack["errors"])
+    assert calls == []
+
+    # 3) Explicit execute_build=True + network acknowledgment invokes mocked runner cleanly.
+    ok = mod.run_guarded_case_a_build(
+        repo,
+        execute_build=True,
+        acknowledge_undeclared_network_isolation=True,
+        runner=fake_runner,
+    )
+    assert ok["status"] == "build_succeeded"
+    assert ok["docker_invoked"] is True
+    assert len(calls) == 1
+    assert calls[0][:6] == [
+        "docker",
+        "build",
+        "--platform",
+        "linux/arm64",
+        "--file",
+        "docker/case_a/Dockerfile",
+    ]
+
+
+def test_runtime_build_record_and_118_package_closure_comparator(tmp_path: Path) -> None:
     bm = BuildAuthorizationManifest.model_validate_json(
         (_REPO_ROOT / "docker" / "case_a" / "build_authorization_manifest.json").read_text()
     )
@@ -470,7 +594,7 @@ def test_runtime_build_record_and_118_package_closure_comparator() -> None:
         decided_at_utc="2026-12-31T12:00:00+00:00",
     )
 
-    # Complete valid post-build record passes.
+    # Complete valid summary (including expected_total=118 and unexpected=0) passes.
     valid_rec = RuntimeBuildRecord(
         build_id=ready_bm.build_id,
         build_manifest_sha256=hash_build_manifest(ready_bm),
@@ -485,13 +609,47 @@ def test_runtime_build_record_and_118_package_closure_comparator() -> None:
         installed_closure_verified=True,
         installed_closure_report_sha256="3" * 64,
         package_comparison_summary={
+            "expected_total": 118,
             "exact_matches": 118,
             "missing": 0,
             "version_mismatches": 0,
             "unexpected": 0,
+            "base_recommended": 2,
         },
     )
     assert valid_rec.validate_against_build(manifest=ready_bm, auth_record=ready_ba) == []
+
+    # CRITICAL M4D.10 regression: unexpected=1 (roguepkg), wrong expected_total, or bool MUST FAIL.
+    rogue_summary = valid_rec.model_copy(
+        update={
+            "package_comparison_summary": {
+                "expected_total": 118,
+                "exact_matches": 118,
+                "missing": 0,
+                "version_mismatches": 0,
+                "unexpected": 1,
+            }
+        }
+    )
+    assert any(
+        "unexpected=1" in e
+        for e in rogue_summary.validate_against_build(manifest=ready_bm, auth_record=ready_ba)
+    )
+    wrong_total = valid_rec.model_copy(
+        update={
+            "package_comparison_summary": {
+                "expected_total": 117,
+                "exact_matches": 118,
+                "missing": 0,
+                "version_mismatches": 0,
+                "unexpected": 0,
+            }
+        }
+    )
+    assert any(
+        "expected_total=117" in e
+        for e in wrong_total.validate_against_build(manifest=ready_bm, auth_record=ready_ba)
+    )
 
     # Missing required evidence / Matrix below 1.0-6 / missing direct pkg MUST FAIL.
     incomplete = valid_rec.model_copy(
@@ -503,9 +661,11 @@ def test_runtime_build_record_and_118_package_closure_comparator() -> None:
             "installed_closure_verified": False,
             "installed_closure_report_sha256": None,
             "package_comparison_summary": {
+                "expected_total": 118,
                 "exact_matches": 117,
                 "missing": 1,
                 "version_mismatches": 0,
+                "unexpected": 0,
             },
         }
     )
@@ -517,27 +677,88 @@ def test_runtime_build_record_and_118_package_closure_comparator() -> None:
     assert any("installed_closure_verified must be True" in e for e in inc_errs)
     assert any("missing=1" in e for e in inc_errs)
 
-    # Exercise deterministic comparator directly against committed 118-package manifest.
-    expected = load_expected_ppm_packages(
-        _REPO_ROOT / "docs" / "evidence" / "case_a_ppm_arm64_binary_2026-01-29.json"
-    )
+    # Byte-level verify_runtime_build_evidence() against committed 118-package manifest.
+    ppm_path = _REPO_ROOT / "docs" / "evidence" / "case_a_ppm_arm64_binary_2026-01-29.json"
+    expected = load_expected_ppm_packages(ppm_path)
     assert len(expected) == 118
 
-    csv_lines = ["Package,Version,Priority,License"]
+    # Clean exact 118-package inventory passes byte-level check.
+    clean_lines = ["Package,Version,Priority,License"]
+    for pkg, ver in sorted(expected.items()):
+        clean_lines.append(f"{pkg},{ver},,MIT")
+    clean_lines.append("Matrix,1.7-3,recommended,GPL")
+    clean_lines.append("base,4.5.0,base,Part of R")
+    clean_csv = tmp_path / "installed_clean.csv"
+    clean_csv.write_text("\n".join(clean_lines) + "\n", encoding="utf-8")
+    clean_cmp = compare_installed_packages_to_manifest(
+        expected, parse_installed_packages_csv(clean_csv.read_bytes())
+    )
+    clean_rep = tmp_path / "closure_clean.json"
+    clean_rep.write_text(json.dumps(clean_cmp, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    clean_rec = valid_rec.model_copy(
+        update={
+            "installed_packages_sha256": sha256_file(clean_csv),
+            "installed_closure_report_sha256": sha256_file(clean_rep),
+            "package_comparison_summary": clean_cmp["counts"],
+        }
+    )
+    assert (
+        verify_runtime_build_evidence(
+            clean_rec,
+            manifest=ready_bm,
+            auth_record=ready_ba,
+            ppm_manifest_path=ppm_path,
+            installed_packages_file=clean_csv,
+            closure_report_file=clean_rep,
+        )
+        == []
+    )
+
+    # Inventory containing roguepkg MUST fail BOTH comparator and runtime evidence validator
+    # even if record.package_comparison_summary tries to forge unexpected=0!
+    rogue_lines = [*clean_lines, "roguepkg,0.1.0,,MIT"]
+    rogue_csv = tmp_path / "installed_rogue.csv"
+    rogue_csv.write_text("\n".join(rogue_lines) + "\n", encoding="utf-8")
+    rogue_cmp = compare_installed_packages_to_manifest(
+        expected, parse_installed_packages_csv(rogue_csv.read_bytes())
+    )
+    assert rogue_cmp["closure_exact_match"] is False
+    assert "roguepkg" in rogue_cmp["unexpected_packages"]
+    rogue_rep = tmp_path / "closure_rogue.json"
+    rogue_rep.write_text(json.dumps(rogue_cmp, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    forged_rec = clean_rec.model_copy(
+        update={
+            "installed_packages_sha256": sha256_file(rogue_csv),
+            "installed_closure_report_sha256": sha256_file(rogue_rep),
+        }
+    )
+    rogue_errs = verify_runtime_build_evidence(
+        forged_rec,
+        manifest=ready_bm,
+        auth_record=ready_ba,
+        ppm_manifest_path=ppm_path,
+        installed_packages_file=rogue_csv,
+        closure_report_file=rogue_rep,
+    )
+    assert any("recomputed package closure comparison failed" in e for e in rogue_errs)
+    assert any("does not match recomputed comparison counts" in e for e in rogue_errs)
+
+    # Missing + version mismatch + roguepkg + base/recommended reported separately.
+    diff_lines = ["Package,Version,Priority,License"]
     for pkg, ver in sorted(expected.items()):
         if pkg == "broom":
-            continue  # simulate missing package
+            continue
         if pkg == "glmnet":
-            ver = "5.0"  # simulate version mismatch
-        csv_lines.append(f"{pkg},{ver},,MIT")
-    csv_lines.append("Matrix,1.7-3,recommended,GPL")
-    csv_lines.append("base,4.5.0,base,Part of R")
-    csv_lines.append("roguepkg,0.1.0,,MIT")
-
-    parsed_rows = parse_installed_packages_csv(("\n".join(csv_lines) + "\n").encode("utf-8"))
-    cmp_res = compare_installed_packages_to_manifest(expected, parsed_rows)
-    assert cmp_res["closure_exact_match"] is False
-    assert cmp_res["counts"] == {
+            ver = "5.0"
+        diff_lines.append(f"{pkg},{ver},,MIT")
+    diff_lines.extend(
+        ["Matrix,1.7-3,recommended,GPL", "base,4.5.0,base,Part of R", "roguepkg,0.1.0,,MIT"]
+    )
+    diff_cmp = compare_installed_packages_to_manifest(
+        expected, parse_installed_packages_csv(("\n".join(diff_lines) + "\n").encode("utf-8"))
+    )
+    assert diff_cmp["closure_exact_match"] is False
+    assert diff_cmp["counts"] == {
         "expected_total": 118,
         "exact_matches": 116,
         "missing": 1,
@@ -545,7 +766,7 @@ def test_runtime_build_record_and_118_package_closure_comparator() -> None:
         "unexpected": 1,
         "base_recommended": 2,
     }
-    assert "broom" in cmp_res["missing_packages"]
-    assert cmp_res["version_mismatches"]["glmnet"] == {"expected": "4.1-10", "installed": "5.0"}
-    assert "roguepkg" in cmp_res["unexpected_packages"]
-    assert "Matrix" in cmp_res["base_recommended_packages"]
+    assert "broom" in diff_cmp["missing_packages"]
+    assert diff_cmp["version_mismatches"]["glmnet"] == {"expected": "4.1-10", "installed": "5.0"}
+    assert "roguepkg" in diff_cmp["unexpected_packages"]
+    assert "Matrix" in diff_cmp["base_recommended_packages"]

@@ -369,7 +369,7 @@ Checked directly against PPM endpoints on `2026-12-31` (using R `4.5.0` `aarch64
 | `/cran/__linux__/manylinux_2_28/2026-01-29/src/contrib/PACKAGES` | `200` | `4,731,943` | `04bcced21bd06028` | **`False`** | **Source fallback index** |
 | `/cran/__linux__/noble-aarch64/2026-01-29/src/contrib/PACKAGES` | `404` | — | — | — | Not found |
 
-**Conclusion:** Precompiled `linux/arm64` binaries are **NOT established** from PPM `PACKAGES` metadata (every `HTTP 200` returned the exact same source `PACKAGES` bytes). Therefore, build planning **conservatively assumes source compilation** of all **`58`** compiled packages on `linux/arm64`.
+**Conclusion (M4D.5 — SUPERSEDED IN PART by Sections 9.2, 10.2, and 13):** From `PACKAGES` DCF metadata alone, precompiled `linux/arm64` binaries could not be established (every `HTTP 200` returned source DCF bytes without `Built:`). Subsequent M4D.6/M4D.7 package-level `HTTP HEAD` probes returned `X-Package-Type: binary` / `X-Package-Binary-Tag: 4.5-noble-arm64` for all `118/118` packages. Because **zero `.tar.gz` bodies have been downloaded or installed yet**, build planning **retains the full compiler and `-dev` header toolchain** conservatively so source fallback remains supported during the authorized build.
 
 ---
 
@@ -741,3 +741,15 @@ Repo-root [.dockerignore](../.dockerignore) enforces strict default-deny (`*`), 
 
 - `RuntimeBuildRecord.validate_against_build()` links the post-build record to the approved manifest, approved build record, `base_image_digest`, `runtime_image_reference`, distinct `runtime_image_identity`, verified `Matrix >= 1.0-6`, `session_info_sha256`, `installed_packages_sha256`, all 10 `direct_packages_loaded`, `installed_closure_verified=True`, `installed_closure_report_sha256`, and `package_comparison_summary`.
 - `compare_installed_packages_to_manifest()` deterministically compares `installed_packages.csv` against all 118 expected packages in `case_a_ppm_arm64_binary_2026-01-29.json`, reporting exact matches, missing packages, version mismatches, unexpected packages, and base/recommended R packages separately. No `RuntimeBuildRecord` has been created yet.
+
+---
+
+## 13. Milestone 4D.10 — Persisted Artifact Binding, Closure Strictness & PPM Reconciliation
+
+- **Persisted approval binding:** `verify_build_authorization_preflight()` now **always** loads `docker/case_a/build_authorization_manifest.json` and `docker/case_a/build_authorization_record.json` strictly from disk (rejecting symlinks, traversal, invalid UTF-8/JSON, and schema errors) and compares any supplied in-memory objects canonically against the persisted files. In-memory `model_copy()` overrides cannot bypass `proposal_unbuilt` or `pending` on disk.
+- **Strict 118-package closure verification:** `RuntimeBuildRecord.validate_against_build()` now enforces exact integer checks for `expected_total == 118`, `exact_matches == 118`, `missing == 0`, `version_mismatches == 0`, and **`unexpected == 0`** (rejecting `roguepkg` or boolean values). `verify_runtime_build_evidence()` recomputes SHA-256 directly from actual `installed_packages.csv` and closure-report bytes and verifies canonical equality with the recomputed comparison.
+- **Reconciled PPM installation strategy (resolves Section 4 vs. Sections 9.2/10.2):**
+  - Effective URL: `https://packagemanager.posit.co/cran/2026-01-29/bin/linux/noble-aarch64/4.5` (with Linux `HTTPUserAgent`).
+  - Mechanism: R on Linux calls `install.packages(..., type = "source")` against `/src/contrib/<pkg>_<ver>.tar.gz`; PPM dynamically routes requests to `4.5-noble-arm64` binaries (`118/118` `HTTP HEAD` headers matched `X-Package-Type: binary` / `X-Package-Binary-Tag: 4.5-noble-arm64`).
+  - Remaining uncertainty: `PACKAGES` DCF serves source metadata without `Built:`, and **zero `.tar.gz` archive bodies** have been downloaded or extracted yet. Therefore, `Dockerfile` retains `build-essential`, `gfortran`, `pkg-config`, and all 14 `-dev` OS libraries so any package that falls back to source compilation can build cleanly.
+- **Single guarded build entrypoint:** [scripts/build_case_a_runtime.py](../scripts/build_case_a_runtime.py) loads persisted authorization files, runs `verify_build_authorization_preflight()`, fails closed (exit `2`, Docker never invoked) on any error, defaults to dry-run check-only mode, requires explicit `--execute-build`, and requires `--acknowledge-undeclared-network-isolation` when `network_enforcement_mode == "declaration_only_not_enforced"`.

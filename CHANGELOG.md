@@ -3,6 +3,29 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.10: Persisted Binding, Closure Strictness & Build Entrypoint
+
+### Fixed / Added
+- Bound `verify_build_authorization_preflight()` directly to persisted
+  `docker/case_a/build_authorization_manifest.json` and
+  `build_authorization_record.json` on disk (strict symlink-safe loading +
+  canonical comparison), preventing in-memory `model_copy()` bypasses.
+- Closed the package-closure gap in `RuntimeBuildRecord.validate_against_build()`
+  to require exact integer `expected_total == 118`, `exact_matches == 118`,
+  `missing == 0`, `version_mismatches == 0`, and `unexpected == 0`; added
+  `verify_runtime_build_evidence()` recomputing SHA-256 and closure comparisons
+  directly from actual `installed_packages.csv` and closure-report bytes.
+- Reconciled PPM source/binary claims across `docker/case_a/Dockerfile`,
+  `build_authorization_manifest.json`, `runtime_manifest.json`, and
+  `docs/CASE_A_RUNTIME_PROVENANCE_PREFLIGHT.md` (Section 4 + Section 13).
+- Added single fail-closed guarded build entrypoint
+  `scripts/build_case_a_runtime.py` (check-only default, requires explicit
+  `--execute-build` and `--acknowledge-undeclared-network-isolation` when
+  network enforcement is `declaration_only_not_enforced`).
+- Added M4D.10 regression tests; kept all approval statuses strictly `pending`,
+  `manifest.status = proposal_unbuilt`, `target_frozen = false`,
+  `runtime approved = false`, and `runtime_image_identity = null`.
+
 ## [Unreleased] — Milestone 4D.9: Build Authorization Gate Hardening
 
 ### Fixed / Added

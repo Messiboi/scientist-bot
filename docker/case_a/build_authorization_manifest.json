@@ -7,11 +7,11 @@
   "copies_author_script_into_image": false,
   "copies_dataset_into_image": false,
   "docker_build_context_files": {
-    "docker/case_a/Dockerfile": "1806ef599459107dbd24ccd596f204e621444bac31debcd3f49a447e447b8465",
+    "docker/case_a/Dockerfile": "ce929447a1c7fc57f5849cb183ee2843104b43ac26e5e71a498bc58b2d88ec15",
     "docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json": "57d0b785175fa156e8bcae8f67ec89560294c5b2909287294905ef057207110d"
   },
   "dockerfile_path": "docker/case_a/Dockerfile",
-  "dockerfile_sha256": "1806ef599459107dbd24ccd596f204e621444bac31debcd3f49a447e447b8465",
+  "dockerfile_sha256": "ce929447a1c7fc57f5849cb183ee2843104b43ac26e5e71a498bc58b2d88ec15",
   "dockerignore_path": ".dockerignore",
   "dockerignore_sha256": "93e3839bdb50ac604e74ba443e9d76e1bcbd3493db623efbd83ea7290fe39dfe",
   "explicitly_excluded": [
@@ -25,7 +25,7 @@
   "permitted_build_network_sources": [
     "registry-1.docker.io (rocker/r-ver:4.5.0 ARM64 base layers)",
     "snapshot.ubuntu.com (Ubuntu 24.04 noble arm64 snapshot 20260129T000000Z)",
-    "packagemanager.posit.co (PPM CRAN 2026-01-29 noble-aarch64/4.5 binaries)"
+    "packagemanager.posit.co (PPM CRAN 2026-01-29 /bin/linux/noble-aarch64/4.5/src/contrib/ dynamic binary/source-fallback endpoint)"
   ],
   "platform": "linux/arm64",
   "ppm_binary_manifest_path": "docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json",

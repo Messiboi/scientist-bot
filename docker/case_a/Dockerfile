@@ -63,10 +63,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # (NO author R script, NO dataset, NO credentials enter any image layer)
 COPY docs/evidence/case_a_ppm_arm64_binary_2026-01-29.json /opt/scientist-bot/ppm_binary_manifest.json
 
-# Install the 10 direct Case A packages (and hard dependencies only; Suggests excluded)
-# from the verified PPM 2026-01-29 Ubuntu Noble ARM64 binary repository for R 4.5.
-# All 118 packages returned X-Package-Type: binary / 4.5-noble-arm64 during M4D.7 HEAD checks.
-# Note: actual download, linking, and loading remain unverified until build authorization.
+# Install the 10 direct Case A packages (and hard dependencies only; Suggests excluded).
+# PPM strategy (reconciled in M4D.10):
+# - Effective R repo URL: https://packagemanager.posit.co/cran/2026-01-29/bin/linux/noble-aarch64/4.5
+# - On Linux, install.packages() requests /src/contrib/<pkg>_<ver>.tar.gz (type="source");
+#   with the HTTPUserAgent below, PPM dynamically routes requests to precompiled
+#   4.5-noble-arm64 binaries (118/118 HTTP HEAD probes returned X-Package-Type: binary).
+# - Conservative safety: because ZERO .tar.gz bodies have been downloaded/extracted yet,
+#   binary archive delivery is NOT conclusively verified until build time. Therefore
+#   build-essential, gfortran, pkg-config, and all -dev headers are retained so any
+#   source-fallback package can compile cleanly during the authorized build.
 RUN Rscript --vanilla -e ' \
   options( \
     repos = c(PPM = "https://packagemanager.posit.co/cran/2026-01-29/bin/linux/noble-aarch64/4.5"), \
