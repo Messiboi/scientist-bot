@@ -2,8 +2,8 @@
 
 **Evidence-backed scientific research and reproducibility workbench.**
 
-> **Project maturity:** Pre-Alpha (Milestone 4D.2 complete — Approval Packet
-> Integrity, Structured Dataset Evidence & Immutable Execution Input Snapshots). Scientist Bot provides a local-first,
+> **Project maturity:** Pre-Alpha (Milestone 4D.3 complete — Snapshot-Only
+> Workspace Isolation & Final Execution Boundary Review). Scientist Bot provides a local-first,
 > **zero-cost** foundation with typed contracts, SHA-256 provenance, deterministic
 > validation, an independent metric evaluator, a Scientific Tool Intelligence
 > Registry, Scientific Knowledge Graph schemas, an optional local **OpenDataLoader

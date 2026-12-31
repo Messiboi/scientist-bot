@@ -25,7 +25,7 @@
 | Ephemeral container | `--rm` + timeout `docker rm -f` | Guarantees cleanup on success, error, or timeout |
 | Resource limits | `--cpus 2 --memory 4096m --memory-swap 4096m --pids-limit 128` | Prevents CPU/RAM/fork-bomb exhaustion |
 | Isolated temp | `--tmpfs /tmp:rw,noexec,nosuid,size=256m` | Limits scratch writes; blocks executing from `/tmp` |
-| Mount isolation | Script/workspace/dataset `:ro`, `artifacts/:rw` | Protects original script & UCI dataset from modification |
+| Mount isolation | **Snapshot-only** clean `snapshots/<id>/workspace:/workspace:ro`, `script:ro`, `data:ro`, declared `inputs/:ro`, `artifacts/:rw` — original repository directory is **never mounted** | Blocks indirect loading of unapproved/modified repo files |
 | Env scrubbing | `env={}` to subprocess; only `HOME=/tmp` & `R_LIBS_USER` inside | Zero host secrets, tokens, or API keys forwarded |
 | No Docker socket | Never mounted | Prevents container breakout to host daemon |
 | No arbitrary flags | `extra_docker_flags` rejected; args starting with `-` rejected | Eliminates flag injection |

@@ -50,8 +50,8 @@ rather than silently swallowed.
 | `scientist_bot.analysis.reconciliation` | Trust-bounded bidirectional reconciliation (language-independent across Python/R/config) + `KnowledgeGraph` builder (scripts, dataset loaders, metric defs, deps, configs) | Implemented & tested |
 | `scientist_bot.adapters.repo_inspector` | `RepoInspector` protocol + `StaticSafeRepoInspector` | Implemented |
 | `scientist_bot.adapters.execution_backend` | `LocalControlledBackend` + `AxonOSNvidiaBackendStub` | Local implemented; GPU stubbed |
-| `scientist_bot.core.input_snapshot` | Single-write read-only `ExecutionInputSnapshot` preparation/re-verification + structured `DatasetComparisonReport` verification | Implemented & tested |
-| `scientist_bot.adapters.docker_backend` | `DockerExecutionPolicy` + hardened `DockerIsolatedBackend` (13-point chain: packet hash, manifest hash, snapshot mounts, structured comparison, pinned image digest) | Implemented & mock-tested (unlaunched) |
+| `scientist_bot.core.input_snapshot` | Snapshot-only workspace isolation (`ExecutionInputSnapshot`, `AdditionalInputDeclaration`), symlink-free containment, no-extra-file checks, and bounded `DatasetComparisonReport` verification | Implemented & tested |
+| `scientist_bot.adapters.docker_backend` | `DockerExecutionPolicy` + hardened `DockerIsolatedBackend` (13-point chain, NO original repo mount, snapshot-only `/workspace:ro`, full provenance in `ExecutionResult`) | Implemented & mock-tested (unlaunched) |
 | `scientist_bot.verification.validators` | Deterministic cross-artifact, hash-chain, and provenance checks | Implemented & tested |
 | `scientist_bot.verification.evaluator` | Independent OLS (RMSE/MAE/R²) & binary Brier-score recomputation (single-read byte snapshot, strict UTF-8, header/row/bound checks) | Implemented & tested |
 | `scientist_bot.workflows.approval` | `HumanApprovalManager` + `build_pending_case_a_approval_packet()` (human attestation records only; not cryptographic signatures) | Implemented & tested |

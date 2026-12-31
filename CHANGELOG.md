@@ -3,6 +3,26 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.3: Snapshot-Only Workspace Isolation
+
+### Changed / Hardened
+- Removed the original repository working-directory mount from
+  `DockerIsolatedBackend.execute()` for all real executions; containers now
+  mount only the clean verified snapshot workspace (`/workspace:ro`), script,
+  dataset, and explicitly declared additional inputs (`artifacts/:rw` only
+  writable mount).
+- Added `AdditionalInputDeclaration`, `SnapshotInputFile`, snapshot-root
+  containment checks, parent-symlink checks (`snapshots/`), unexpected-file
+  rejection, and `additional_input_hashes` bindings across manifest, approval
+  packet, snapshot, and `ExecutionResult`.
+- Hardened `verify_dataset_comparison_report()` with `max_bytes`, strict UTF-8,
+  `schema_version`, `max_abs_numeric_diff` finiteness, and
+  `structural_differences` list consistency checks.
+- Extended `ExecutionResult` provenance with `approval_packet_sha256`,
+  `snapshot_id`, `script_sha256`, `dataset_sha256`, `additional_input_hashes`,
+  `image_digest`, and `comparison_report_sha256`.
+- Added `tests/test_snapshot_workspace_isolation.py`.
+
 ## [Unreleased] — Milestone 4D.2: Packet Hashing, Comparison Evidence & Snapshots
 
 ### Added / Hardened

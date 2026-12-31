@@ -83,15 +83,20 @@ A core design rule of Scientist Bot is:
     canonical and mounted dataset SHA-256 bindings (with transformation notes +
     comparison evidence if a derived dataset differs from canonical UCI), and
     every immutable DOI/commit/artifact hash across packet and manifest.
-11. **Acyclic approval-packet hashing & immutable input snapshots:**
+11. **Acyclic approval-packet hashing & snapshot-only workspace isolation:**
     Hashes form a strict acyclic chain: `ExecutionManifest` →
     `manifest_sha256` → `ScientificApprovalPacket` (no self-hash) →
     `approval_packet_sha256` → `ApprovalRecord`. Derived execution datasets
-    require a hash-bound `DatasetComparisonEvidence` pointing to a validated
-    `DatasetComparisonReport` on disk (free-form claims like "zero mismatches"
-    are never accepted). `ExecutionInputSnapshot` copies exact script/dataset
-    bytes into read-only (`0o400`/`0o500`) per-run directories mounted `:ro`
-    and re-verified immediately before container launch.
+    require a bounded, strict-UTF-8, hash-bound `DatasetComparisonEvidence`
+    matching every count, schema version, and `structural_differences` entry in
+    `DatasetComparisonReport`. `ExecutionInputSnapshot` copies **only**
+    explicitly declared inputs (script, dataset, and any declared helpers) into
+    owner-only read-only (`0o400`/`0o500`) per-run directories; real Docker runs
+    mount a clean snapshot workspace (`snapshots/<id>/workspace:/workspace:ro`)
+    and **never** expose the original research repository directory.
+    `ExecutionResult` retains every input, snapshot, packet, manifest,
+    comparison-report, and image-digest hash — though a zero container exit
+    never proves scientific correctness.
 12. **Honest security limits:**
     Hashes protect record integrity and detect accidental/unauthorized changes,
     and read-only permissions prevent accidental edits — they do **not**

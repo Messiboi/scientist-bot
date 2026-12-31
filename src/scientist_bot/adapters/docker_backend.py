@@ -29,6 +29,7 @@ from pathlib import Path
 from scientist_bot.core.hashing import sha256_bytes
 from scientist_bot.core.input_snapshot import (
     ExecutionInputSnapshot,
+    SnapshotInputFile,
     verify_dataset_comparison_report,
     verify_execution_input_snapshot,
 )
@@ -119,6 +120,7 @@ class DockerIsolatedBackend:
         artifacts_dir: Path,
         dataset_file: Path | None,
         container_name: str,
+        additional_input_mounts: list[tuple[SnapshotInputFile, Path]] | None = None,
         entrypoint_args: list[str] | None = None,
     ) -> list[str]:
         """Construct the fixed, hardened ``docker run`` argument array (no extra flags)."""
@@ -166,6 +168,9 @@ class DockerIsolatedBackend:
         ]
         if dataset_file is not None:
             cmd.extend(["--volume", f"{dataset_file.resolve()}:/input/data/{dataset_file.name}:ro"])
+        for extra_meta, extra_path in additional_input_mounts or []:
+            mount_sub = extra_meta.dest_rel_path.split("/inputs/", 1)[-1]
+            cmd.extend(["--volume", f"{extra_path.resolve()}:/input/extra/{mount_sub}:ro"])
         cmd.extend(["--workdir", "/workspace", self.policy.image_digest])
         if entrypoint_args:
             for arg in entrypoint_args:
@@ -256,7 +261,15 @@ class DockerIsolatedBackend:
         ):
             raise ValueError("manifest missing script_path, script_sha256, or working_subdir")
 
-        # 2. For real executions, require approval packet + immutable snapshot + packet hash check.
+        # 2. For real executions, require packet + snapshot + snapshot-only workspace isolation.
+        result_packet_sha: str | None = None
+        result_snapshot_id: str | None = None
+        result_script_sha: str | None = None
+        result_dataset_sha: str | None = None
+        result_extra_hashes: dict[str, str] = {}
+        result_cmp_sha: str | None = None
+        extra_mounts: list[tuple[SnapshotInputFile, Path]] = []
+
         if manifest.run_kind != "synthetic_demo":
             if approval_packet is None:
                 raise PermissionError(
@@ -271,6 +284,7 @@ class DockerIsolatedBackend:
                     "execution rejected: approval.approval_packet_sha256 does not match "
                     "canonical hash of ScientificApprovalPacket (mutated or reused packet)"
                 )
+            result_packet_sha = computed_packet_sha
             if expected_dataset_sha256 is None:
                 raise PermissionError(
                     "execution rejected: real executions require explicit expected_dataset_sha256"
@@ -279,7 +293,7 @@ class DockerIsolatedBackend:
                 raise PermissionError(
                     "execution rejected: real executions require a verified ExecutionInputSnapshot"
                 )
-            script_file, dataset_file, _snap_script_sha, mounted_dataset_sha = (
+            work_dir, script_file, dataset_file, extra_mounts, snap_script_sha, mounted_ds_sha = (
                 verify_execution_input_snapshot(
                     run_dir,
                     input_snapshot,
@@ -287,25 +301,42 @@ class DockerIsolatedBackend:
                     expected_dataset_sha256=expected_dataset_sha256,
                 )
             )
+            result_snapshot_id = input_snapshot.snapshot_id
+            result_script_sha = snap_script_sha
+            result_dataset_sha = mounted_ds_sha
+
+            # Additional input hashes declared in snapshot must match manifest & packet exactly.
+            result_extra_hashes = {
+                extra.dest_rel_path.split("/inputs/", 1)[-1]: extra.sha256
+                for extra, _path in extra_mounts
+            }
+            if result_extra_hashes != manifest.additional_input_hashes:
+                raise PermissionError(
+                    "execution rejected: snapshot additional input hashes do not match "
+                    "manifest.additional_input_hashes (undeclared or missing helper file)"
+                )
+
             readiness_errors = approval_packet.validate_execution_readiness(
                 manifest=manifest,
                 computed_manifest_sha256=computed_manifest_sha,
-                mounted_dataset_sha256=mounted_dataset_sha,
+                mounted_dataset_sha256=mounted_ds_sha,
                 policy_image_digest=self.policy.image_digest,
             )
-            # Verify structured dataset comparison report bytes when derived dataset differs.
             approved_exec_ds = (
                 approval_packet.execution_dataset_sha256 or approval_packet.dataset_sha256
             )
             if approved_exec_ds != approval_packet.dataset_sha256 and (
                 approval_packet.dataset_comparison_evidence is not None
             ):
+                result_cmp_sha = (
+                    approval_packet.dataset_comparison_evidence.comparison_report_sha256
+                )
                 readiness_errors.extend(
                     verify_dataset_comparison_report(
                         run_dir,
                         approval_packet.dataset_comparison_evidence,
                         canonical_dataset_sha256=approval_packet.dataset_sha256,
-                        execution_dataset_sha256=mounted_dataset_sha,
+                        execution_dataset_sha256=mounted_ds_sha,
                     )
                 )
             if readiness_errors:
@@ -313,12 +344,17 @@ class DockerIsolatedBackend:
                     "execution rejected by approval packet gate: " + "; ".join(readiness_errors)
                 )
         else:
+            work_dir = resolve_safe_path(
+                run_dir, manifest.working_subdir, field_name="working_subdir"
+            )
+            work_dir.mkdir(parents=True, exist_ok=True)
             script_file = resolve_safe_path(run_dir, manifest.script_path, field_name="script_path")
             if not script_file.is_file() or script_file.is_symlink():
                 raise FileNotFoundError(
                     f"experiment script missing or symlink: {manifest.script_path}"
                 )
-            if sha256_bytes(script_file.read_bytes()) != manifest.script_sha256:
+            result_script_sha = sha256_bytes(script_file.read_bytes())
+            if result_script_sha != manifest.script_sha256:
                 raise ValueError("experiment script SHA-256 does not match manifest.script_sha256")
             dataset_file = None
             if dataset_rel_path is not None:
@@ -327,8 +363,9 @@ class DockerIsolatedBackend:
                 )
                 if not dataset_file.is_file() or dataset_file.is_symlink():
                     raise FileNotFoundError(f"dataset missing or symlink: {dataset_rel_path}")
+                result_dataset_sha = sha256_bytes(dataset_file.read_bytes())
                 if expected_dataset_sha256 is not None and (
-                    sha256_bytes(dataset_file.read_bytes()) != expected_dataset_sha256
+                    result_dataset_sha != expected_dataset_sha256
                 ):
                     raise ValueError("dataset SHA-256 does not match expected_dataset_sha256")
 
@@ -336,8 +373,6 @@ class DockerIsolatedBackend:
         for rel in manifest.expected_outputs:
             resolve_safe_path(run_dir, rel, field_name="expected_outputs")
 
-        work_dir = resolve_safe_path(run_dir, manifest.working_subdir, field_name="working_subdir")
-        work_dir.mkdir(parents=True, exist_ok=True)
         artifacts_dir = resolve_safe_path(run_dir, "artifacts", field_name="artifacts")
         artifacts_dir.mkdir(parents=True, exist_ok=True)
         log_rel = "logs/docker_executor.log"
@@ -352,6 +387,7 @@ class DockerIsolatedBackend:
             artifacts_dir=artifacts_dir,
             dataset_file=dataset_file,
             container_name=container_name,
+            additional_input_mounts=extra_mounts,
         )
         timeout = min(
             manifest.timeout_seconds or self.policy.timeout_seconds,
@@ -433,6 +469,13 @@ class DockerIsolatedBackend:
             expected_outputs=list(manifest.expected_outputs),
             missing_outputs=missing_outputs,
             manifest_sha256=computed_manifest_sha,
+            approval_packet_sha256=result_packet_sha,
+            snapshot_id=result_snapshot_id,
+            script_sha256=result_script_sha,
+            dataset_sha256=result_dataset_sha,
+            additional_input_hashes=result_extra_hashes,
+            image_digest=self.policy.image_digest,
+            comparison_report_sha256=result_cmp_sha,
             metric_source=metric_source,
             error=error_msg,
         )

@@ -182,6 +182,7 @@ class ScientificApprovalPacket(BaseModel):
     dataset_transformation_note: str | None = None
     dataset_comparison_evidence: DatasetComparisonEvidence | None = None
     approved_image_digest: str | None = None
+    additional_input_hashes: dict[str, SHA256Str] = Field(default_factory=dict)
     target_sha256: SHA256Str | None = None
     audit_sha256: SHA256Str | None = None
     dataset_audit_sha256: SHA256Str | None = None
@@ -346,6 +347,10 @@ class ScientificApprovalPacket(BaseModel):
                 f"packet approved_image_digest ({self.approved_image_digest!r}) does not match "
                 f"pinned policy image digest ({policy_image_digest!r})"
             )
+        if self.additional_input_hashes != manifest.additional_input_hashes:
+            errors.append(
+                "packet additional_input_hashes do not match manifest.additional_input_hashes"
+            )
         return errors
 
 
@@ -392,6 +397,7 @@ class ExecutionManifest(BaseModel):
     dataset_sha256: SHA256Str | None = None
     execution_dataset_sha256: SHA256Str | None = None
     dataset_transformation_note: str | None = None
+    additional_input_hashes: dict[str, SHA256Str] = Field(default_factory=dict)
     entrypoint: CodeEvidence | None = None
     scientific_configuration: list[ResolvedInput] = Field(default_factory=list)
     metric_name: str | None = None
@@ -476,6 +482,13 @@ class ExecutionResult(BaseModel):
     expected_outputs: list[str]
     missing_outputs: list[str]
     manifest_sha256: SHA256Str
+    approval_packet_sha256: SHA256Str | None = None
+    snapshot_id: str | None = None
+    script_sha256: SHA256Str | None = None
+    dataset_sha256: SHA256Str | None = None
+    additional_input_hashes: dict[str, SHA256Str] = Field(default_factory=dict)
+    image_digest: str | None = None
+    comparison_report_sha256: SHA256Str | None = None
     reported_metric: str | None = None
     metric_source: str | None = None
     error: str | None = None
