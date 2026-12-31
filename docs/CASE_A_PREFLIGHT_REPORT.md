@@ -48,7 +48,7 @@ Zero-cost policy check: **PASS** (zero paid APIs, cards, KYC, or cloud costs).
 - **Extraction counts:** `pages=17`, `elements=270`, `tables=2`, `figures=16`, `chars=47767`, `is_complete=True`
 - **Known extraction gaps / warnings:**
   - **Caption-only figures warning:** Several figure visuals/vector drawings were detected as captions only in local non-hybrid mode.
-  - **Missing equation glyphs:** At `page:9:el:299`, the Brier score equation extracted only `"Brier ="`. Per evidence policy, we do **not** infer the missing equation image from the PDF text; only the surrounding prose (`page:9:el:306`) and code (`R Script.R:L148`) are cited.
+  - **Missing equation glyphs (corroborated separately via PMC):** At `page:9:el:299`, the Brier score equation extracted only `"Brier ="` from the local PLOS PDF. An independent PMC-hosted copy (`https://pmc.ncbi.nlm.nih.gov/articles/PMC13412056/pdf/`, Section 4.4.1, Eq. 12, p. 9) gives `Brier = (1/n) × sum((p_hat_i - y_i)^2)`, corroborating the surrounding prose (`page:9:el:306`) and code (`R Script.R:L148`). Note: the PMC PDF bytes have **not** been proven identical to the PLOS PDF, and human visual confirmation remains `pending`.
 
 ---
 

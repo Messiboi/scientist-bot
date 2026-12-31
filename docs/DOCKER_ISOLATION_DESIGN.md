@@ -29,7 +29,9 @@
 | Env scrubbing | `env={}` to subprocess; only `HOME=/tmp` & `R_LIBS_USER` inside | Zero host secrets, tokens, or API keys forwarded |
 | No Docker socket | Never mounted | Prevents container breakout to host daemon |
 | No arbitrary flags | `extra_docker_flags` rejected; args starting with `-` rejected | Eliminates flag injection |
-| Approval & hash gate | `ApprovalRecord` (`human`) + 3/3 `ScientificApprovalPacket` + SHA-256 checks | Blocks unapproved or tampered runs |
+| Approval & hash gate | Recomputed `hash_execution_manifest(manifest)`, `approval.run_id`/`run_kind`, 3/3 `ScientificApprovalPacket`, `target_frozen=True`, empty `unresolved_blockers`, immutable DOI/commit/hash & mounted dataset byte binding | Blocks unapproved, stale, cross-run, or substituted-input runs |
+
+> **Human-attestation limit:** Approval records capture approver names and UTC timestamps as human attestations only, **not** cryptographic digital signatures or verified identities.
 
 ## 4. macOS Docker Desktop Isolation Limitations (Honest Risk Statement)
 - Docker Desktop on macOS runs containers inside a **shared Linux VM** (Apple Virtualization framework / Hypervisor); all containers share that VM kernel and are **not** equivalent to hardware-virtualized microVMs (e.g., Firecracker/Kata).

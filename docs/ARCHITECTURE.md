@@ -50,10 +50,10 @@ rather than silently swallowed.
 | `scientist_bot.analysis.reconciliation` | Trust-bounded bidirectional reconciliation (language-independent across Python/R/config) + `KnowledgeGraph` builder (scripts, dataset loaders, metric defs, deps, configs) | Implemented & tested |
 | `scientist_bot.adapters.repo_inspector` | `RepoInspector` protocol + `StaticSafeRepoInspector` | Implemented |
 | `scientist_bot.adapters.execution_backend` | `LocalControlledBackend` + `AxonOSNvidiaBackendStub` | Local implemented; GPU stubbed |
-| `scientist_bot.adapters.docker_backend` | `DockerExecutionPolicy` + hardened `DockerIsolatedBackend` (pinned digest, offline, non-root, read-only, 3-decision approval gate) | Implemented & mock-tested (unlaunched) |
+| `scientist_bot.adapters.docker_backend` | `DockerExecutionPolicy` + hardened `DockerIsolatedBackend` (pinned digest, recomputed canonical manifest hash, mandatory dataset SHA-256 + full `ScientificApprovalPacket` binding) | Implemented & mock-tested (unlaunched) |
 | `scientist_bot.verification.validators` | Deterministic cross-artifact, hash-chain, and provenance checks | Implemented & tested |
-| `scientist_bot.verification.evaluator` | Independent OLS (RMSE/MAE/R²) & binary Brier-score recomputation (`evaluate_brier_predictions`) | Implemented & tested |
-| `scientist_bot.workflows.approval` | `HumanApprovalManager` + `build_pending_case_a_approval_packet()` (3-decision `ScientificApprovalPacket`) | Implemented & tested |
+| `scientist_bot.verification.evaluator` | Independent OLS (RMSE/MAE/R²) & binary Brier-score recomputation (single-read byte snapshot, strict UTF-8, header/row/bound checks) | Implemented & tested |
+| `scientist_bot.workflows.approval` | `HumanApprovalManager` + `build_pending_case_a_approval_packet()` (human attestation records only; not cryptographic signatures) | Implemented & tested |
 | `scientist_bot.workflows.benchmark` | Objective benchmark case/result contracts | Contracts only |
 | `scientist_bot.workflows.base` | Extensible `DomainWorkflowPack` protocol & registry | Contracts + registry |
 | `scientist_bot.workflows.reporter` | Transparent Markdown final report renderer | Implemented & tested |

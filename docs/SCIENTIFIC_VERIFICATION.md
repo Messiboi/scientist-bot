@@ -72,10 +72,18 @@ A core design rule of Scientist Bot is:
    scanner, NOT full R grammar equivalence or native `base::parse()`. Dynamic
    evaluation, S3/S4 dispatch, and non-standard evaluation are not resolved.
    Unverified package versions remain `unresolved`; no lockfile is guessed.
-10. **Independent Brier-score verification & multi-gate human approval:**
-    `evaluate_brier_predictions()` independently recomputes binary Brier score
-    (`mean((p_i - y_i)^2)`) from raw label/probability CSVs with strict range,
-    finiteness, and ID checks, keeping probability calibration strictly separate
-    from threshold-dependent metrics. Real container runs additionally require
-    all three explicit decisions in `ScientificApprovalPacket` to be signed
-    `approved` by a human alongside a pinned `@sha256:...` image digest.
+10. **Independent Brier-score verification & immutable authorization binding:**
+    `evaluate_brier_predictions()` hashes exact single-read byte snapshots of
+    both CSVs, enforces strict UTF-8, byte/row bounds, unique headers, matching
+    row lengths, ID alignment, binary labels, and finite probabilities in
+    `[0, 1]`, keeping calibration strictly separate from threshold-dependent
+    metrics. Real container runs recompute `hash_execution_manifest(manifest)`
+    inside the gate (rejecting stale/forged hashes), verify `approval.run_id`,
+    `approval.run_kind`, `target_frozen=True`, zero `unresolved_blockers`,
+    canonical and mounted dataset SHA-256 bindings (with transformation notes +
+    comparison evidence if a derived dataset differs from canonical UCI), and
+    every immutable DOI/commit/artifact hash across packet and manifest.
+11. **Human-attestation limit:**
+    `ApprovalRecord` and `ScientificApprovalPacket` record approver names and
+    UTC timestamps as **human attestations only** — not cryptographic identity
+    verification or digital signatures.

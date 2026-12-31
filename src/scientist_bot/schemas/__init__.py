@@ -34,6 +34,7 @@ from .execution import (
     ResolvedInput,
     ScientificApprovalDecision,
     ScientificApprovalPacket,
+    hash_execution_manifest,
 )
 from .knowledge_graph import (
     EpistemicCategory,
@@ -201,5 +202,6 @@ __all__ = [
     "ToolSelectionStatus",
     "ToolStatus",
     "ValueKind",
+    "hash_execution_manifest",
     "validate_sha256",
 ]

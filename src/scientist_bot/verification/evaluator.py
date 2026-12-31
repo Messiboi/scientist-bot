@@ -9,12 +9,16 @@ the frozen target value and tolerance.
 from __future__ import annotations
 
 import csv
+import io
 import math
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scientist_bot.core.hashing import sha256_file
+from scientist_bot.core.hashing import sha256_bytes, sha256_file
 from scientist_bot.schemas.report import IndependentEvaluation, MetricComparison
+
+DEFAULT_MAX_EVAL_BYTES = 50 * 1024 * 1024
+DEFAULT_MAX_EVAL_ROWS = 1_000_000
 
 
 def compare_numeric_metric(
@@ -201,6 +205,67 @@ def _parse_strict_float(raw: str, *, field: str, row_id: str) -> float:
     return val
 
 
+def _read_strict_eval_csv_snapshot(
+    path: Path,
+    required_columns: tuple[str, ...],
+    *,
+    max_bytes: int = DEFAULT_MAX_EVAL_BYTES,
+    max_rows: int = DEFAULT_MAX_EVAL_ROWS,
+) -> tuple[str, list[dict[str, str]]]:
+    """Read raw CSV bytes once, hash them, validate UTF-8, headers, row lengths, and bounds."""
+    if path.is_symlink():
+        raise ValueError(f"refusing to follow symlink for evaluation file: {path}")
+    if not path.is_file():
+        raise FileNotFoundError(f"required evaluation file missing: {path}")
+    stat_size = path.stat().st_size
+    if stat_size > max_bytes:
+        raise ValueError(
+            f"evaluation file exceeds max_bytes ({stat_size} > {max_bytes}): {path.name}"
+        )
+    raw = path.read_bytes()
+    if len(raw) > max_bytes:
+        raise ValueError(
+            f"evaluation file grew beyond max_bytes ({len(raw)} > {max_bytes}): {path.name}"
+        )
+    digest = sha256_bytes(raw)
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"evaluation file {path.name} (sha256={digest[:12]}...) contains invalid UTF-8 "
+            f"at offset {exc.start}: {exc.reason}"
+        ) from exc
+
+    parsed = list(csv.reader(io.StringIO(text, newline="")))
+    if not parsed:
+        raise ValueError(f"CSV file is missing a header row: {path.name}")
+    header = parsed[0]
+    if not header:
+        raise ValueError(f"CSV file has an empty header row: {path.name}")
+    if len(header) != len(set(header)):
+        raise ValueError(f"CSV file {path.name} contains duplicate header column names")
+    missing = [col for col in required_columns if col not in header]
+    if missing:
+        raise ValueError(f"CSV file {path.name} missing required columns: {', '.join(missing)}")
+
+    data_rows = parsed[1:]
+    if not data_rows:
+        raise ValueError(f"CSV file contains no rows: {path.name}")
+    if len(data_rows) > max_rows:
+        raise ValueError(f"CSV file {path.name} exceeds max_rows ({len(data_rows)} > {max_rows})")
+
+    expected_len = len(header)
+    dict_rows: list[dict[str, str]] = []
+    for row_idx, row in enumerate(data_rows, start=2):
+        if len(row) != expected_len:
+            raise ValueError(
+                f"malformed CSV row {row_idx} in {path.name}: expected {expected_len} columns, "
+                f"got {len(row)}"
+            )
+        dict_rows.append(dict(zip(header, row, strict=True)))
+    return digest, dict_rows
+
+
 def evaluate_brier_predictions(
     *,
     run_id: str,
@@ -213,14 +278,27 @@ def evaluate_brier_predictions(
     id_column: str = "id",
     runner_reported_brier: float | None = None,
     runner_consistency_tol: float = 1e-9,
+    max_bytes: int = DEFAULT_MAX_EVAL_BYTES,
+    max_rows: int = DEFAULT_MAX_EVAL_ROWS,
 ) -> IndependentEvaluation:
     """Independently compute binary Brier score from raw label and probability CSVs.
 
     Distinct from threshold-dependent classification metrics (accuracy, sensitivity,
-    specificity, Youden threshold). Retains SHA-256 hashes of both input files.
+    specificity, Youden threshold). Computes SHA-256 digests directly from the exact
+    byte snapshots that were parsed (eliminating TOCTOU reread mismatches).
     """
-    label_rows = _read_csv_rows(labels_csv, (id_column, label_column))
-    pred_rows = _read_csv_rows(predictions_csv, (id_column, prob_column))
+    labels_sha, label_rows = _read_strict_eval_csv_snapshot(
+        labels_csv,
+        (id_column, label_column),
+        max_bytes=max_bytes,
+        max_rows=max_rows,
+    )
+    preds_sha, pred_rows = _read_strict_eval_csv_snapshot(
+        predictions_csv,
+        (id_column, prob_column),
+        max_bytes=max_bytes,
+        max_rows=max_rows,
+    )
 
     truth_by_id: dict[str, float] = {}
     for row in label_rows:
@@ -298,8 +376,8 @@ def evaluate_brier_predictions(
             "threshold_independent": 1.0,
         },
         runner_matches_independent=runner_matches,
-        input_sha256=sha256_file(labels_csv),
-        predictions_sha256=sha256_file(predictions_csv),
+        input_sha256=labels_sha,
+        predictions_sha256=preds_sha,
         comparison=comparison,
         evaluated_at_utc=datetime.now(timezone.utc).isoformat(),
     )

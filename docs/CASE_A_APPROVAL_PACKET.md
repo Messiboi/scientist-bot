@@ -37,9 +37,13 @@
 - **Surrounding prose evidence:** `page:9:el:306:bbox:36.0,442.0,546.7,469.3`
   - `"where pˆi denote the predicted probability for observation i and yi is the corresponding binary outcome. Lower Brier scores indicate better probability accuracy."`
 - **Code formula locator:** `R Script.R:L148` (`brier <- mean((p_hat - y_true)^2)`), evaluated at `R Script.R:L246`.
-- **UNRESOLVED EVIDENCE BLOCKER (Equation Glyph Gap):**
-  - At `page:9:el:299:bbox:258.8,495.6,288.4,506.9`, local offline PDF extraction returned **only `"Brier ="`** — the mathematical formula glyphs were not extracted.
-  - Per Scientist Bot evidence rules, the missing formula is **NOT** inferred from memory or from the R code. The target remains **blocked** until a human visually inspects page 9 of the official PDF and confirms the displayed equation matches `mean((p_hat - y_i)^2)`.
+- **Independent PMC-hosted equation corroboration:**
+  - Source: `https://pmc.ncbi.nlm.nih.gov/articles/PMC13412056/pdf/`
+  - Location: Section 4.4.1, **Equation 12**, page 9: `Brier = (1/n) × sum((p_hat_i - y_i)^2)`
+  - *Provenance note:* This PMC-hosted copy corroborates the published equation; its bytes have **not** been proven identical to the PLOS PDF (`acab478ab5...`).
+- **PLOS local PDF extraction status (still flagged):**
+  - At `page:9:el:299:bbox:258.8,495.6,288.4,506.9`, local offline PDF extraction returned **only `"Brier ="`** — the mathematical formula glyphs were not extracted from the PLOS PDF itself.
+  - Human visual confirmation of the PLOS PDF equation remains **`pending`**; the target is **NOT** approved or frozen automatically.
 - **Secondary observation (NOT primary target):** Elastic-Net stable feature count = `22` (`Table 2`, `page:14:el:507:bbox:36.0,553.1,576.0,674.9`).
 
 ---
@@ -71,3 +75,5 @@
 | `controlled_execution_scope` | Approve isolated Docker R `4.5.0` execution (pinned digest, offline, non-root, read-only) | `docs/DOCKER_ISOLATION_DESIGN.md`, `docker/case_a/runtime_manifest.json` | *(unassigned)* | *(unassigned)* | **`pending`** |
 
 No generated plan, passing test suite, static analysis, or model output may promote any decision above from `pending` to `approved`.
+
+> **Human-attestation limit:** Approval records store approver names and timestamps as **human attestations only** — they are **not** cryptographic digital signatures or independently authenticated identities.

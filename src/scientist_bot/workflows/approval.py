@@ -45,12 +45,14 @@ def build_pending_case_a_approval_packet() -> ScientificApprovalPacket:
                 evidence_references=[
                     "page:10:el:338:bbox:36.0,610.3,576.0,674.9",
                     "page:9:el:306:bbox:36.0,442.0,546.7,469.3",
-                    "page:9:el:299:bbox:258.8,495.6,288.4,506.9 (INCOMPLETE: glyphs missing)",
+                    "page:9:el:299:bbox:258.8,495.6,288.4,506.9 (PLOS parse: glyphs missing)",
+                    "https://pmc.ncbi.nlm.nih.gov/articles/PMC13412056/pdf/ "
+                    "(Section 4.4.1, Eq. 12, p. 9: Brier = (1/n) * sum((p_hat_i - y_i)^2))",
                     "R Script.R:L148",
                 ],
                 notes=(
-                    "BLOCKED pending human visual confirmation of the Brier equation on page 9 "
-                    "because local PDF extraction returned only 'Brier ='."
+                    "PMC-hosted copy corroborates Eq. 12 (not proven byte-identical to PLOS PDF). "
+                    "Kept PENDING until explicit human visual confirmation and target freeze."
                 ),
             ),
             ScientificApprovalDecision(

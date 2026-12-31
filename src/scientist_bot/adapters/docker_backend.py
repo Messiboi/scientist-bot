@@ -26,13 +26,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from scientist_bot.core.hashing import sha256_file
+from scientist_bot.core.hashing import sha256_bytes
 from scientist_bot.core.security import redact_secrets, resolve_safe_path
 from scientist_bot.schemas.execution import (
     ApprovalRecord,
     ExecutionManifest,
     ExecutionResult,
     ScientificApprovalPacket,
+    hash_execution_manifest,
 )
 
 _PINNED_DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*@sha256:[0-9a-f]{64}$")
@@ -194,7 +195,7 @@ class DockerIsolatedBackend:
         expected_dataset_sha256: str | None = None,
         extra_docker_flags: list[str] | None = None,
     ) -> ExecutionResult:
-        """Validate every approval/hash/policy gate before invoking the container runner."""
+        """Validate every approval/hash/dataset/policy gate before invoking the container runner."""
         if extra_docker_flags:
             raise PermissionError("arbitrary user-supplied Docker flags are strictly forbidden")
         if manifest.status != "ready":
@@ -203,18 +204,29 @@ class DockerIsolatedBackend:
             raise PermissionError("DockerIsolatedBackend forbids network_enabled=True")
         if manifest.gpu_required:
             raise RuntimeError("DockerIsolatedBackend does not support GPU workloads")
-        if not approval.approved or approval.manifest_sha256 != manifest_sha256:
+
+        # Always recompute canonical manifest SHA-256; never trust caller-supplied digest alone.
+        computed_manifest_sha = hash_execution_manifest(manifest)
+        if manifest_sha256 != computed_manifest_sha:
+            raise PermissionError(
+                "execution rejected: supplied manifest_sha256 does not match canonical hash of "
+                "ExecutionManifest (stale or forged manifest hash)"
+            )
+        if not approval.approved or approval.manifest_sha256 != computed_manifest_sha:
             raise PermissionError("execution rejected: missing or mismatched approval record")
+        if approval.run_id != manifest.run_id:
+            raise PermissionError(
+                f"execution rejected: approval run_id ({approval.run_id!r}) != "
+                f"manifest.run_id ({manifest.run_id!r})"
+            )
+        if approval.run_kind != manifest.run_kind:
+            raise PermissionError(
+                f"execution rejected: approval run_kind ({approval.run_kind!r}) != "
+                f"manifest.run_kind ({manifest.run_kind!r})"
+            )
         if manifest.run_kind != "synthetic_demo" and approval.approval_mode != "human":
             raise PermissionError(
                 "execution rejected: real executions require explicit human approval"
-            )
-        if manifest.run_kind != "synthetic_demo" and (
-            approval_packet is None or not approval_packet.all_approved()
-        ):
-            raise PermissionError(
-                "execution rejected: all three decisions in ScientificApprovalPacket "
-                "must be explicitly human-approved before container execution"
             )
         if manifest.timeout_seconds is not None and (
             manifest.timeout_seconds > self.policy.max_timeout_seconds
@@ -240,20 +252,44 @@ class DockerIsolatedBackend:
         script_file = resolve_safe_path(run_dir, manifest.script_path, field_name="script_path")
         if not script_file.is_file() or script_file.is_symlink():
             raise FileNotFoundError(f"experiment script missing or symlink: {manifest.script_path}")
-        if sha256_file(script_file) != manifest.script_sha256:
+        if sha256_bytes(script_file.read_bytes()) != manifest.script_sha256:
             raise ValueError("experiment script SHA-256 does not match manifest.script_sha256")
 
         dataset_file: Path | None = None
+        mounted_dataset_sha: str | None = None
+        if manifest.run_kind != "synthetic_demo" and (
+            dataset_rel_path is None or expected_dataset_sha256 is None
+        ):
+            raise PermissionError(
+                "execution rejected: real executions require explicit dataset_rel_path and "
+                "expected_dataset_sha256"
+            )
         if dataset_rel_path is not None:
             dataset_file = resolve_safe_path(
                 run_dir, dataset_rel_path, field_name="dataset_rel_path"
             )
             if not dataset_file.is_file() or dataset_file.is_symlink():
                 raise FileNotFoundError(f"dataset missing or symlink: {dataset_rel_path}")
+            mounted_dataset_sha = sha256_bytes(dataset_file.read_bytes())
             if expected_dataset_sha256 is not None and (
-                sha256_file(dataset_file) != expected_dataset_sha256
+                mounted_dataset_sha != expected_dataset_sha256
             ):
                 raise ValueError("dataset SHA-256 does not match expected_dataset_sha256")
+
+        if manifest.run_kind != "synthetic_demo":
+            if approval_packet is None:
+                raise PermissionError(
+                    "execution rejected: real executions require a ScientificApprovalPacket"
+                )
+            readiness_errors = approval_packet.validate_execution_readiness(
+                manifest=manifest,
+                computed_manifest_sha256=computed_manifest_sha,
+                mounted_dataset_sha256=mounted_dataset_sha,
+            )
+            if readiness_errors:
+                raise PermissionError(
+                    "execution rejected by approval packet gate: " + "; ".join(readiness_errors)
+                )
 
         # Validate every expected output path stays strictly inside artifacts/.
         for rel in manifest.expected_outputs:
@@ -355,7 +391,7 @@ class DockerIsolatedBackend:
             log_path=log_rel,
             expected_outputs=list(manifest.expected_outputs),
             missing_outputs=missing_outputs,
-            manifest_sha256=manifest_sha256,
+            manifest_sha256=computed_manifest_sha,
             metric_source=metric_source,
             error=error_msg,
         )

@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from scientist_bot.core.hashing import sha256_canonical_json
 from scientist_bot.core.security import validate_relative_path, validate_run_root_path
 
 from .common import RunKind, SHA256Str
@@ -70,6 +71,9 @@ class ApprovalRecord(BaseModel):
     approved_at_utc: str = Field(..., min_length=1)
     manifest_sha256: SHA256Str
     rationale: str = Field(..., min_length=1)
+    attestation_notice: str = (
+        "Human attestation only; not a cryptographic digital signature or verified identity."
+    )
 
     @model_validator(mode="after")
     def validate_approval_policy(self) -> ApprovalRecord:
@@ -116,21 +120,38 @@ class ScientificApprovalDecision(BaseModel):
 
 
 class ScientificApprovalPacket(BaseModel):
-    """Multi-decision human approval packet (defaults strictly to ``pending``)."""
+    """Multi-decision human approval packet (defaults strictly to ``pending``).
+
+    NOTE: Records human attestation names and timestamps only — NOT cryptographic
+    digital signatures or independently authenticated identities.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal[1] = 1
     packet_id: str = Field(..., min_length=1)
+    run_id: str | None = None
+    run_kind: RunKind | None = None
     study_doi: str = Field(..., min_length=1)
     paper_pdf_sha256: SHA256Str
     repository_url: str = Field(..., min_length=1)
     repository_commit: str = Field(..., min_length=1)
     dataset_doi: str = Field(..., min_length=1)
     dataset_sha256: SHA256Str
+    execution_dataset_sha256: SHA256Str | None = None
+    dataset_transformation_note: str | None = None
+    dataset_comparison_evidence: str | None = None
+    target_sha256: SHA256Str | None = None
+    audit_sha256: SHA256Str | None = None
+    dataset_audit_sha256: SHA256Str | None = None
+    script_sha256: SHA256Str | None = None
+    manifest_sha256: SHA256Str | None = None
     target_frozen: bool = False
     decisions: list[ScientificApprovalDecision] = Field(..., min_length=3, max_length=3)
     unresolved_blockers: list[str] = Field(default_factory=list)
+    attestation_notice: str = (
+        "Human attestation only; not a cryptographic digital signature or verified identity."
+    )
     created_at_utc: str = Field(..., min_length=1)
 
     @model_validator(mode="after")
@@ -149,8 +170,113 @@ class ScientificApprovalPacket(BaseModel):
         return self
 
     def all_approved(self) -> bool:
-        """Return True strictly when every required decision is explicitly human-approved."""
-        return all(d.status == "approved" for d in self.decisions)
+        """Return True strictly when all 3 decisions are approved, target frozen, no blockers."""
+        return (
+            all(
+                d.status == "approved"
+                and bool(d.approver and d.approver.strip())
+                and bool(d.decided_at_utc and d.decided_at_utc.strip())
+                for d in self.decisions
+            )
+            and self.target_frozen is True
+            and len(self.unresolved_blockers) == 0
+        )
+
+    def validate_execution_readiness(
+        self,
+        *,
+        manifest: ExecutionManifest,
+        computed_manifest_sha256: str,
+        mounted_dataset_sha256: str | None = None,
+    ) -> list[str]:
+        """Compare immutable values across packet, manifest, canonical hash, and dataset bytes."""
+        errors: list[str] = []
+        for d in self.decisions:
+            if d.status != "approved":
+                errors.append(f"decision {d.decision_id!r} is {d.status!r} (must be 'approved')")
+            elif not (d.approver and d.approver.strip()):
+                errors.append(f"decision {d.decision_id!r} is missing approver")
+            elif not (d.decided_at_utc and d.decided_at_utc.strip()):
+                errors.append(f"decision {d.decision_id!r} is missing decided_at_utc")
+        if not self.target_frozen:
+            errors.append("approval packet target_frozen must be True")
+        if self.unresolved_blockers:
+            errors.append(
+                f"approval packet still has {len(self.unresolved_blockers)} unresolved blocker(s)"
+            )
+
+        # Immutable run & artifact bindings (actual value comparisons, never booleans).
+        if self.run_id != manifest.run_id:
+            errors.append(
+                f"packet run_id ({self.run_id!r}) != manifest.run_id ({manifest.run_id!r})"
+            )
+        if self.run_kind != manifest.run_kind:
+            errors.append(
+                f"packet run_kind ({self.run_kind!r}) != manifest.run_kind ({manifest.run_kind!r})"
+            )
+        if not manifest.study_doi or self.study_doi != manifest.study_doi:
+            errors.append(
+                f"packet study_doi ({self.study_doi!r}) != "
+                f"manifest.study_doi ({manifest.study_doi!r})"
+            )
+        if not manifest.paper_pdf_sha256 or self.paper_pdf_sha256 != manifest.paper_pdf_sha256:
+            errors.append("packet paper_pdf_sha256 does not match manifest.paper_pdf_sha256")
+        if not manifest.repository_url or self.repository_url != manifest.repository_url:
+            errors.append(
+                f"packet repository_url ({self.repository_url!r}) != "
+                f"manifest.repository_url ({manifest.repository_url!r})"
+            )
+        if not manifest.repository_commit or self.repository_commit != manifest.repository_commit:
+            errors.append("packet repository_commit does not match manifest.repository_commit")
+        if not manifest.dataset_doi or self.dataset_doi != manifest.dataset_doi:
+            errors.append(
+                f"packet dataset_doi ({self.dataset_doi!r}) != "
+                f"manifest.dataset_doi ({manifest.dataset_doi!r})"
+            )
+        if not manifest.dataset_sha256 or self.dataset_sha256 != manifest.dataset_sha256:
+            errors.append("packet dataset_sha256 does not match manifest.dataset_sha256")
+        if not self.target_sha256 or self.target_sha256 != manifest.target_sha256:
+            errors.append("packet target_sha256 does not match manifest.target_sha256")
+        if not self.audit_sha256 or self.audit_sha256 != manifest.audit_sha256:
+            errors.append("packet audit_sha256 does not match manifest.audit_sha256")
+        if (
+            not self.dataset_audit_sha256
+            or self.dataset_audit_sha256 != manifest.dataset_audit_sha256
+        ):
+            errors.append(
+                "packet dataset_audit_sha256 does not match manifest.dataset_audit_sha256"
+            )
+        if not self.script_sha256 or self.script_sha256 != manifest.script_sha256:
+            errors.append("packet script_sha256 does not match manifest.script_sha256")
+        if not self.manifest_sha256 or self.manifest_sha256 != computed_manifest_sha256:
+            errors.append(
+                "packet manifest_sha256 does not match canonical hash of ExecutionManifest"
+            )
+
+        approved_exec_ds = self.execution_dataset_sha256 or self.dataset_sha256
+        manifest_exec_ds = manifest.execution_dataset_sha256 or manifest.dataset_sha256
+        if manifest_exec_ds != approved_exec_ds:
+            errors.append(
+                "manifest execution dataset SHA-256 does not match approved "
+                "execution dataset SHA-256"
+            )
+        if mounted_dataset_sha256 is None:
+            errors.append("mounted dataset SHA-256 is required and cannot be omitted")
+        elif mounted_dataset_sha256 != approved_exec_ds:
+            errors.append("mounted dataset bytes SHA-256 does not match approved dataset SHA-256")
+
+        if approved_exec_ds != self.dataset_sha256:
+            if not (self.dataset_transformation_note and self.dataset_transformation_note.strip()):
+                errors.append(
+                    "derived execution dataset differs from canonical dataset_sha256 but "
+                    "dataset_transformation_note is missing"
+                )
+            if not (self.dataset_comparison_evidence and self.dataset_comparison_evidence.strip()):
+                errors.append(
+                    "derived execution dataset differs from canonical dataset_sha256 but "
+                    "dataset_comparison_evidence is missing"
+                )
+        return errors
 
 
 class ExecutionManifest(BaseModel):
@@ -179,6 +305,13 @@ class ExecutionManifest(BaseModel):
     audit_sha256: SHA256Str | None = None
     dataset_audit_sha256: SHA256Str | None = None
     repository_commit: str | None = None
+    study_doi: str | None = None
+    paper_pdf_sha256: SHA256Str | None = None
+    repository_url: str | None = None
+    dataset_doi: str | None = None
+    dataset_sha256: SHA256Str | None = None
+    execution_dataset_sha256: SHA256Str | None = None
+    dataset_transformation_note: str | None = None
     entrypoint: CodeEvidence | None = None
     scientific_configuration: list[ResolvedInput] = Field(default_factory=list)
     metric_name: str | None = None
@@ -240,6 +373,11 @@ class ExecutionManifest(BaseModel):
         if not self.scientific_configuration:
             raise ValueError("ready manifest requires scientific_configuration entries")
         return self
+
+
+def hash_execution_manifest(manifest: ExecutionManifest) -> str:
+    """Return the canonical SHA-256 digest of an ``ExecutionManifest``."""
+    return sha256_canonical_json(manifest.model_dump())
 
 
 class ExecutionResult(BaseModel):

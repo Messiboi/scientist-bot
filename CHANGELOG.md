@@ -3,6 +3,31 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4D.1: Authorization Binding & Evaluation Hardening
+
+### Changed / Hardened
+- Strengthened `ScientificApprovalPacket.all_approved()` to require
+  `target_frozen=True`, zero `unresolved_blockers`, and non-empty approver +
+  timestamp on all 3 decisions; added `validate_execution_readiness()` comparing
+  actual immutable run ID, run kind, study DOI, PDF SHA-256, repo URL/commit,
+  dataset DOI/SHA-256, execution dataset SHA-256 (requiring transformation note
+  + comparison evidence when derived), target/audit/script hashes, and canonical
+  manifest SHA-256.
+- Added `hash_execution_manifest()` and made `DockerIsolatedBackend.execute()`
+  recompute canonical manifest hashes internally, enforce `approval.run_id` /
+  `approval.run_kind`, and require explicit mounted dataset SHA-256 verification
+  for all non-synthetic executions.
+- Explicitly documented that approval records are human attestations only (not
+  cryptographic digital signatures or verified identities).
+- Hardened `evaluate_brier_predictions()` with single-read byte snapshots,
+  configurable `max_bytes`/`max_rows`, strict UTF-8 decoding, duplicate-header
+  rejection, and malformed-row rejection.
+- Added independent PMC-hosted Eq. 12 corroboration
+  (`https://pmc.ncbi.nlm.nih.gov/articles/PMC13412056/pdf/`, Section 4.4.1, p. 9)
+  to `docs/CASE_A_APPROVAL_PACKET.md`, `examples/case_a_approval_packet.json`,
+  and `docs/CASE_A_PREFLIGHT_REPORT.md` without asserting byte-identity to the
+  PLOS PDF and keeping all decisions `pending`.
+
 ## [Unreleased] — Milestone 4D: Execution Safety, Human Approval & Isolated R Prep
 
 ### Added / Changed
