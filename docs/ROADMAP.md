@@ -10,14 +10,22 @@ implemented and verified with automated tests.
 - Deterministic synthetic OLS demo and independent metric evaluator.
 - Automated tests, CI workflow, secret pattern scan, and legal/audit documentation.
 
-## Milestone 2 — Local Paper Parsing & Evidence Extraction (Next)
-- Implement optional `OpenDataLoaderPaperParser` (Apache-2.0) behind `PaperParser`,
-  with locator/bounding-box preservation and graceful fallback when Java 11+ is absent.
-- Add optional `DoclingPaperParser` (MIT) adapter.
-- Implement deterministic claim/table quote verification against parsed JSON output.
-- Build a small curated fixture of open-access papers (CC-BY/arXiv) for regression tests.
+## Milestone 2 — Paper Intelligence, Zero-Cost Governance & Tool/KG Foundations (Complete)
+- Optional offline `OpenDataLoaderPaperParser` (Apache-2.0, zero Python deps,
+  Java 11+, `hybrid=None`) behind `PaperParser`, preserving PDF SHA-256, page
+  numbers, bounding boxes, tables, and honest figure caption detection.
+- Deterministic quote-locator verification (`verify_quote_in_structured_paper`)
+  and `scientist parse-paper` CLI command.
+- CC0 synthetic 2-page PDF test fixture (`tests/fixtures/synthetic_paper.pdf`)
+  with unit and integration tests (plus graceful missing-Java handling).
+- Scientific Tool Intelligence Layer (`ToolCapabilityManifest`, `ToolRegistry`,
+  deterministic zero-cost/KYC/license gate).
+- Scientific Knowledge Graph schemas with mandatory epistemic separation.
+- Governance docs: `ZERO_COST_POLICY.md`, `SCIENTIFIC_TOOL_REGISTRY.md`,
+  `DOMAIN_INTEGRATION_ROADMAP.md`, `docs/SCIENTIFIC_KNOWLEDGE_GRAPH.md`,
+  `docs/INTEGRATION_POLICY.md`, `docs/RESEARCH_CASES.md`.
 
-## Milestone 3 — Read-Only Repository Intelligence & Reconciliation
+## Milestone 3 — Read-Only Repository Intelligence & Reconciliation (Next)
 - Safe shallow cloning of pinned commits (never executes repo code).
 - Static AST + config parser (`.yaml`, `.toml`, `.json`, `argparse`) to extract
   defaults and entry points.

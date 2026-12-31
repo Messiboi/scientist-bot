@@ -1,0 +1,83 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 1567 >>
+stream
+BT /F2 18 Tf 72 730 Td (Synthetic Benchmark Study: Deterministic OLS Calibration) Tj ET
+BT /F1 10 Tf 72 710 Td (CC0 Public Domain Test Fixture - Not a real peer-reviewed paper.) Tj ET
+BT /F2 13 Tf 72 678 Td (1. Abstract) Tj ET
+BT /F1 11 Tf 72 660 Td (This synthetic fixture evaluates local PDF text, table, and locator extraction.) Tj ET
+BT /F1 11 Tf 72 645 Td (The reference ordinary least squares baseline uses n = 60 samples and seed = 42.) Tj ET
+BT /F1 11 Tf 72 630 Td (It achieves RMSE = 0.295258 on the deterministic linear dataset.) Tj ET
+BT /F2 13 Tf 72 595 Td (2. Experimental Protocol) Tj ET
+BT /F1 11 Tf 72 577 Td (Data are generated with true slope 2.5, intercept -1.2, and noise std 0.35.) Tj ET
+BT /F1 11 Tf 72 562 Td (No external APIs, paid services, or GPU accelerators are required.) Tj ET
+BT /F2 13 Tf 72 525 Td (3. Results Summary) Tj ET
+BT /F1 10 Tf 72 507 Td (Table 1. Synthetic evaluation metrics across deterministic configurations.) Tj ET
+0.8 w
+72 435 450 60 re S
+72 475 m 522 475 l S
+72 455 m 522 455 l S
+250 435 m 250 495 l S
+340 435 m 340 495 l S
+430 435 m 430 495 l S
+BT /F2 10 Tf 80 482 Td (Method) Tj ET
+BT /F2 10 Tf 258 482 Td (Samples) Tj ET
+BT /F2 10 Tf 348 482 Td (RMSE) Tj ET
+BT /F2 10 Tf 438 482 Td (R2) Tj ET
+BT /F1 10 Tf 80 462 Td (Mean Baseline) Tj ET
+BT /F1 10 Tf 258 462 Td (60) Tj ET
+BT /F1 10 Tf 348 462 Td (4.421000) Tj ET
+BT /F1 10 Tf 438 462 Td (0.0000) Tj ET
+BT /F1 10 Tf 80 442 Td (Closed-Form OLS) Tj ET
+BT /F1 10 Tf 258 442 Td (60) Tj ET
+BT /F1 10 Tf 348 442 Td (0.295258) Tj ET
+BT /F1 10 Tf 438 442 Td (0.9955) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 490 >>
+stream
+BT /F2 13 Tf 72 720 Td (4. Diagnostic Figure) Tj ET
+0.8 w 72 560 320 140 re S
+0.5 w 100 590 m 360 680 l S
+BT /F1 10 Tf 72 542 Td (Figure 1. Placeholder vector line diagram for synthetic residual analysis.) Tj ET
+BT /F2 13 Tf 72 505 Td (5. Limitations and Provenance) Tj ET
+BT /F1 11 Tf 72 487 Td (This document is strictly a synthetic fixture distributed under CC0-1.0.) Tj ET
+BT /F1 11 Tf 72 472 Td (Claims extracted from real papers require verbatim quote and locator verification.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000272 00000 n 
+0000001891 00000 n 
+0000002027 00000 n 
+0000002568 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+2704
+%%EOF

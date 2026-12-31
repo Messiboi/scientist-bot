@@ -33,8 +33,10 @@ dev = [
     "pytest>=8.0,<9",
     "ruff>=0.6,<1",
 ]
-# Future optional adapters (intentionally NOT installed in v0.1 core):
-# pdf-opendataloader = ["opendataloader-pdf>=2.4"]
+pdf-opendataloader = [
+    "opendataloader-pdf>=2.4,<3",
+]
+# Future optional adapters (intentionally NOT installed in core):
 # pdf-docling = ["docling>=2.0"]
 # literature-paperqa = ["paper-qa>=5.0"]
 # notebook-papermill = ["papermill>=2.6"]

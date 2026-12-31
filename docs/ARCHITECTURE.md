@@ -34,9 +34,10 @@ rather than silently swallowed.
 | `scientist_bot.core.hashing` | SHA-256 for bytes, files, canonical JSON | Implemented & tested |
 | `scientist_bot.core.state_machine` | Sequential, approval-gated lifecycle state machine | Implemented & tested |
 | `scientist_bot.core.run_store` | Persistent per-run directory storage (`~/.scientist-bot/runs`) | Implemented & tested |
-| `scientist_bot.schemas.*` | Strict Pydantic v2 contracts (`extra="forbid"`) | Implemented & tested |
-| `scientist_bot.adapters.model_provider` | Vendor-neutral `ModelProvider` protocol + offline stub | Interface + stub |
-| `scientist_bot.adapters.paper_parser` | `PaperParser` protocol + plain-text/Markdown parser | Interface + text stub |
+| `scientist_bot.schemas.*` | Strict Pydantic v2 contracts (`extra="forbid"`), including `paper.py`, `tools.py`, and `knowledge_graph.py` | Implemented & tested |
+| `scientist_bot.tools.registry` | Scientific Tool Intelligence Layer & deterministic zero-cost/KYC/license gate | Implemented & tested |
+| `scientist_bot.adapters.model_provider` | Vendor-neutral `ModelProvider` protocol + `ModelProviderDescriptor` zero-cost checks | Interface + policy + stub |
+| `scientist_bot.adapters.paper_parser` | `LocalTextPaperParser` + optional offline `OpenDataLoaderPaperParser` + quote-locator verifier | Implemented & tested |
 | `scientist_bot.adapters.literature` | `LiteratureRetriever` protocol (future PaperQA) | Interface + stub |
 | `scientist_bot.adapters.repo_inspector` | `RepoInspector` protocol + `StaticSafeRepoInspector` | Implemented |
 | `scientist_bot.adapters.execution_backend` | `LocalControlledBackend` + `AxonOSNvidiaBackendStub` | Local implemented; GPU stubbed |

@@ -1,4 +1,4 @@
-"""Typed scientific, audit, execution, provenance, and report contracts."""
+"""Typed scientific, audit, execution, paper, tool, knowledge-graph, and report contracts."""
 
 from .audit import (
     ConfigurationAudit,
@@ -26,6 +26,23 @@ from .execution import (
     MetricExtractor,
     ResolvedInput,
 )
+from .knowledge_graph import (
+    EpistemicCategory,
+    KGEdge,
+    KGEdgeType,
+    KGNode,
+    KGNodeType,
+    KnowledgeGraph,
+    ProvenanceMetadata,
+)
+from .paper import (
+    PaperElement,
+    PaperFigure,
+    PaperParseMetadata,
+    PaperTable,
+    QuoteVerificationResult,
+    StructuredPaper,
+)
 from .report import (
     AssumptionRecord,
     BaselineComparison,
@@ -38,6 +55,13 @@ from .report import (
     ReportResultLocation,
     ReportVerdict,
 )
+from .tools import (
+    OperatingSystem,
+    ToolCapabilityManifest,
+    ToolEvaluationResult,
+    ToolInterfaceType,
+    ToolStatus,
+)
 
 __all__ = [
     "ApprovalRecord",
@@ -46,16 +70,29 @@ __all__ = [
     "CodeEvidence",
     "ConfigurationAudit",
     "DatasetLicenseAudit",
+    "EpistemicCategory",
     "ExecutionManifest",
     "ExecutionPathStep",
     "ExecutionResult",
     "FinalReport",
     "IndependentEvaluation",
+    "KGEdge",
+    "KGEdgeType",
+    "KGNode",
+    "KGNodeType",
+    "KnowledgeGraph",
     "MetricComparison",
     "MetricExtractor",
+    "OperatingSystem",
+    "PaperElement",
     "PaperEvidence",
+    "PaperFigure",
+    "PaperParseMetadata",
+    "PaperTable",
     "ProvenanceEntry",
     "ProvenanceLedger",
+    "ProvenanceMetadata",
+    "QuoteVerificationResult",
     "ReportArtifactReferences",
     "ReportResultLocation",
     "ReportVerdict",
@@ -66,6 +103,11 @@ __all__ = [
     "ScientificConfigurationItem",
     "ScientificFinding",
     "ScientificRequirement",
+    "StructuredPaper",
     "TargetContract",
+    "ToolCapabilityManifest",
+    "ToolEvaluationResult",
+    "ToolInterfaceType",
+    "ToolStatus",
     "validate_sha256",
 ]

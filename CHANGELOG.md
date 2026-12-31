@@ -3,6 +3,29 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 2: Paper Intelligence & Zero-Cost Governance
+
+### Added
+- `OpenDataLoaderPaperParser` optional offline PDF parser adapter (`pdf-opendataloader`
+  extra, `opendataloader-pdf==2.7.0`, Apache-2.0, zero Python deps, Java 11+,
+  `hybrid=None`) with page numbers, bounding boxes, table rows, honest
+  caption-only figure reporting, completeness warnings, and PDF SHA-256 hashing.
+- `StructuredPaper`, `PaperElement`, `PaperTable`, `PaperFigure`,
+  `PaperParseMetadata`, and `QuoteVerificationResult` contracts plus
+  `verify_quote_in_structured_paper()`.
+- `scientist parse-paper <pdf-path> [--output] [--verify-quote] [--json]` CLI command.
+- Scientific Tool Intelligence Layer (`ToolCapabilityManifest`,
+  `ToolEvaluationResult`, `evaluate_tool_manifest`, `ToolRegistry`, and initial
+  audited tool catalog).
+- Scientific Knowledge Graph contracts (`KGNode`, `KGEdge`,
+  `ProvenanceMetadata`, `KnowledgeGraph`) enforcing epistemic separation and
+  provenance anchors on verified conclusions.
+- `ModelProviderDescriptor` zero-cost/KYC/no-auto-download policy validator.
+- CC0 synthetic 2-page PDF test fixture (`tests/fixtures/synthetic_paper.pdf`).
+- Governance documentation: `ZERO_COST_POLICY.md`, `SCIENTIFIC_TOOL_REGISTRY.md`,
+  `DOMAIN_INTEGRATION_ROADMAP.md`, `docs/SCIENTIFIC_KNOWLEDGE_GRAPH.md`,
+  `docs/INTEGRATION_POLICY.md`, `docs/RESEARCH_CASES.md`.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

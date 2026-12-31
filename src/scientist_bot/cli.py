@@ -8,6 +8,12 @@ import sys
 from pathlib import Path
 
 from scientist_bot import __version__
+from scientist_bot.adapters.paper_parser import (
+    OpenDataLoaderPaperParser,
+    PaperParsingError,
+    RuntimeDependencyError,
+    verify_quote_in_structured_paper,
+)
 from scientist_bot.core.run_store import RunStore
 from scientist_bot.core.security import PathValidationError
 from scientist_bot.verification.validators import validate_run_directory
@@ -71,6 +77,28 @@ def _build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Emit machine-readable JSON validation report.",
+    )
+
+    parse_parser = subparsers.add_parser(
+        "parse-paper",
+        help="Locally parse a PDF with OpenDataLoader PDF (zero-cost, offline, no APIs).",
+    )
+    parse_parser.add_argument("pdf_path", type=Path, help="Path to a local PDF file.")
+    parse_parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Optional path to write the structured JSON representation.",
+    )
+    parse_parser.add_argument(
+        "--verify-quote",
+        default=None,
+        help="Optional quote string to verify deterministically against extracted content.",
+    )
+    parse_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit full structured JSON summary to stdout.",
     )
     return parser
 
@@ -215,6 +243,63 @@ def _cmd_validate(store: RunStore, args: argparse.Namespace) -> int:
     return 0 if result.valid else 1
 
 
+def _cmd_parse_paper(args: argparse.Namespace) -> int:
+    parser = OpenDataLoaderPaperParser()
+    try:
+        paper = parser.parse_structured(args.pdf_path)
+    except (FileNotFoundError, ValueError, RuntimeDependencyError, PaperParsingError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    quote_result = (
+        verify_quote_in_structured_paper(paper, args.verify_quote)
+        if args.verify_quote is not None
+        else None
+    )
+
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(
+            json.dumps(paper.model_dump(), indent=2, sort_keys=True, ensure_ascii=True) + "\n",
+            encoding="utf-8",
+        )
+
+    if args.json:
+        payload: dict[str, object] = {
+            "paper": paper.model_dump(),
+        }
+        if quote_result is not None:
+            payload["quote_verification"] = quote_result.model_dump()
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        meta = paper.metadata
+        print(f"Source:       {paper.source_path}")
+        print(f"SHA-256:      {paper.source_sha256}")
+        print(f"Title:        {paper.title or '(not detected)'}")
+        print(f"Parser:       {meta.parser_name} ({meta.parser_version or 'unknown'})")
+        print(f"Runtime:      {meta.runtime_info or 'unknown'}")
+        print(
+            f"Counts:       pages={meta.page_count} elements={meta.element_count} "
+            f"tables={meta.table_count} figures={meta.figure_count} chars={meta.character_count}"
+        )
+        print(f"Complete:     {meta.is_complete}")
+        if args.output is not None:
+            print(f"Saved JSON:   {args.output}")
+        if quote_result is not None:
+            status = "VERIFIED" if quote_result.verified else "NOT FOUND"
+            print(f"Quote Check:  {status} ({quote_result.reason})")
+            if quote_result.matched_locator:
+                print(f"Locator:      {quote_result.matched_locator}")
+        if meta.warnings:
+            print("Warnings:")
+            for warning in meta.warnings:
+                print(f"  [WARN] {warning}")
+
+    if quote_result is not None and not quote_result.verified:
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``scientist`` CLI."""
     parser = _build_parser()
@@ -227,6 +312,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_inspect_run(store, args)
     if args.command == "validate":
         return _cmd_validate(store, args)
+    if args.command == "parse-paper":
+        return _cmd_parse_paper(args)
 
     parser.print_help()
     return 2

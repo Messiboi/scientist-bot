@@ -11,7 +11,7 @@ proprietary SDK lock-in), and auditable provenance.
 | --- | --- | --- | --- | ---: | --- | --- |
 | `AMD-AGI/Repo2Reproduce` | `6b767860b6fec56398142dea9458b6548294b2c8` | Apache-2.0 | 2026-12-04 | 0 | Python | **Adapt selected schemas & validator patterns** |
 | `Future-House/paper-qa` | `c692d0dfeac4a0296599f7fe21a253a58b7ac12a` | Apache-2.0 | 2026-12-14 | 9,853 | Python | **Defer as optional `LiteratureRetriever` adapter** |
-| `opendataloader-project/opendataloader-pdf` | `8c7310ba3260d3f0368dfb4f08d69777be89bebf` | Apache-2.0 | 2026-12-29 | 30,820 | Java / Python | **Defer as optional primary local `PaperParser`** |
+| `opendataloader-project/opendataloader-pdf` | `8c7310ba3260d3f0368dfb4f08d69777be89bebf` | Apache-2.0 | 2026-12-29 | 30,820 | Java / Python | **Integrated as optional `pdf-opendataloader` extra (`2.7.0`)** |
 | `docling-project/docling` | `25fe923b904398e12c1d7f50814c24fde4244c30` | MIT | 2026-12-31 | 72,618 | Python | **Defer as optional secondary/hybrid `PaperParser`** |
 | `grobidOrg/grobid` | `66274b0e2d566cf3941e42ad82450267b51c2ceb` | Apache-2.0 | 2026-12-30 | 5,293 | Java | **Defer as optional external metadata/TEI service** |
 | `nteract/papermill` | `e4e4ddd362037309c53ab5230541759707779687` | BSD-3-Clause | 2026-10-05 | 6,508 | Python | **Defer as optional notebook execution backend** |

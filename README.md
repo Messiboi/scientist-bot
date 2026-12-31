@@ -2,12 +2,15 @@
 
 **Evidence-backed scientific research and reproducibility workbench.**
 
-> **Project maturity:** Pre-Alpha (`v0.1.0`). Scientist Bot currently provides a
-> tested, local-first foundation with typed contracts, SHA-256 provenance,
-> deterministic validation, an independent metric evaluator, and an explicitly
-> **synthetic** end-to-end demonstration. Real PDF paper parsing, LLM-assisted
-> configuration reconciliation, untrusted repository execution, and remote GPU
-> execution on AxonOS are **not yet implemented**.
+> **Project maturity:** Pre-Alpha (`v0.2.0` working tree — Milestone 2 Paper
+> Intelligence foundation complete). Scientist Bot provides a local-first,
+> **zero-cost** foundation with typed contracts, SHA-256 provenance,
+> deterministic validation, an independent metric evaluator, a Scientific Tool
+> Intelligence Registry, Scientific Knowledge Graph schemas, an optional local
+> **OpenDataLoader PDF** parser adapter, and an explicitly **synthetic**
+> end-to-end demonstration. Real-paper automated repository reconciliation,
+> containerized execution, and approved AxonOS GPU execution are **not yet
+> implemented**.
 
 Scientist Bot is *not* a generic research chatbot. Its goal is to turn paper
 reproduction into an auditable, evidence-grounded engineering workflow where an
@@ -16,7 +19,21 @@ LLM is never the sole authority on whether a result is correct.
 ## What Currently Works (v0.1.0)
 
 - **Installable Python package and CLI** (`scientist --help`, `scientist demo`,
-  `scientist inspect-run <run-id>`, `scientist validate <run-id>`).
+  `scientist inspect-run <run-id>`, `scientist validate <run-id>`,
+  `scientist parse-paper <pdf-path>`).
+- **Local, zero-cost PDF parsing (`OpenDataLoaderPaperParser`):** optional
+  extra (`pip install -e ".[pdf-opendataloader]"`) powered by OpenDataLoader PDF
+  (`Apache-2.0`, zero Python deps, Java 11+, strictly offline `hybrid=None`).
+  Preserves PDF SHA-256, page numbers, bounding boxes, tables, figure captions,
+  and quote-locator verification.
+- **Scientific Tool Intelligence Layer:** `ToolCapabilityManifest` schema,
+  deterministic zero-cost/KYC/license evaluator, and initial `ToolRegistry`.
+- **Scientific Knowledge Graph schemas:** strict Pydantic v2 contracts linking
+  `paper -> claim -> hypothesis -> method -> dataset -> software -> configuration
+  -> experiment -> output -> metric -> conclusion` with explicit epistemic
+  categories.
+- **Zero-cost policy enforcement:** `ModelProviderDescriptor` and tool gates
+  reject paid APIs, payment cards, KYC, and automatic model-weight downloads.
 - **Typed Pydantic v2 contracts** covering paper/code evidence, target contracts,
   configuration reconciliation, dataset/licence audits, human approval records,
   execution manifests, execution results, independent evaluations, provenance
@@ -42,9 +59,11 @@ LLM is never the sole authority on whether a result is correct.
 
 ## What Is NOT Yet Implemented
 
-- PDF paper ingestion (planned optional adapters: OpenDataLoader PDF, Docling, GROBID).
-- Literature retrieval (planned optional adapter: PaperQA).
-- LLM-backed claim extraction and code reconciliation (model-independent providers).
+- **Optional secondary PDF parsers** (Docling, GROBID) and literature retrieval
+  connectors (OpenAlex, Crossref, Europe PMC, PubMed, arXiv, PaperQA2).
+- **Automatic knowledge-graph population** from parsed papers and repositories.
+- **LLM-backed claim extraction and code reconciliation** (model-independent,
+  zero-cost/local providers only).
 - Automatic cloning and AST/config tracing of external research repositories.
 - Hardened Docker container execution backend (not yet wired; local machine currently
   has no Docker runtime configured).
@@ -98,9 +117,22 @@ ruff check src tests examples
 pytest
 ```
 
+Parse a local PDF offline with OpenDataLoader PDF (requires optional extra and Java 11+):
+
+```bash
+python -m pip install -e ".[pdf-opendataloader]"
+scientist parse-paper tests/fixtures/synthetic_paper.pdf --verify-quote "RMSE = 0.295258"
+```
+
 ## Documentation
 
+- [Zero-Cost Policy](ZERO_COST_POLICY.md)
+- [Scientific Tool Registry](SCIENTIFIC_TOOL_REGISTRY.md)
+- [Domain Integration Roadmap](DOMAIN_INTEGRATION_ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Scientific Knowledge Graph](docs/SCIENTIFIC_KNOWLEDGE_GRAPH.md)
+- [Integration Policy](docs/INTEGRATION_POLICY.md)
+- [Research Cases (Case A / Case B)](docs/RESEARCH_CASES.md)
 - [Open-Source Reuse Register](docs/OPEN_SOURCE_REUSE_REGISTER.md)
 - [Scientific Verification](docs/SCIENTIFIC_VERIFICATION.md)
 - [Roadmap](docs/ROADMAP.md)

@@ -6,8 +6,22 @@ from .execution_backend import (
     LocalControlledBackend,
 )
 from .literature import LiteratureHit, LiteratureRetriever, NullLiteratureRetriever
-from .model_provider import CompletionRequest, CompletionResponse, ModelProvider, NullModelProvider
-from .paper_parser import LocalTextPaperParser, PaperParser, ParsedDocument
+from .model_provider import (
+    CompletionRequest,
+    CompletionResponse,
+    ModelProvider,
+    ModelProviderDescriptor,
+    NullModelProvider,
+)
+from .paper_parser import (
+    LocalTextPaperParser,
+    OpenDataLoaderPaperParser,
+    PaperParser,
+    PaperParsingError,
+    ParsedDocument,
+    RuntimeDependencyError,
+    verify_quote_in_structured_paper,
+)
 from .repo_inspector import RepoInspectionSummary, RepoInspector, StaticSafeRepoInspector
 
 __all__ = [
@@ -20,11 +34,16 @@ __all__ = [
     "LocalControlledBackend",
     "LocalTextPaperParser",
     "ModelProvider",
+    "ModelProviderDescriptor",
     "NullLiteratureRetriever",
     "NullModelProvider",
+    "OpenDataLoaderPaperParser",
     "PaperParser",
+    "PaperParsingError",
     "ParsedDocument",
     "RepoInspectionSummary",
     "RepoInspector",
+    "RuntimeDependencyError",
     "StaticSafeRepoInspector",
+    "verify_quote_in_structured_paper",
 ]
