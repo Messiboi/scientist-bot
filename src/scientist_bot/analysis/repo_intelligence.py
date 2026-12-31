@@ -19,6 +19,7 @@ from scientist_bot.adapters.config_parsers import (
     OptionalDependencyError,
     parse_repository_file,
 )
+from scientist_bot.adapters.r_analyzer import analyze_r_file
 from scientist_bot.adapters.repo_acquisition import RepoAcquisitionLimits, is_lfs_pointer
 from scientist_bot.core.hashing import sha256_file
 from scientist_bot.schemas.evidence import CodeEvidence
@@ -31,7 +32,7 @@ from scientist_bot.schemas.repository import (
 )
 
 _IGNORED_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
-_PARSEABLE_SUFFIXES = {".py", ".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".ipynb"}
+_PARSEABLE_SUFFIXES = {".py", ".r", ".json", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".ipynb"}
 _CONFIG_SUFFIXES = {".json", ".toml", ".yaml", ".yml", ".ini", ".cfg"}
 _EXPERIMENT_SCRIPT_TOKENS = ("train", "eval", "run", "experiment", "main", "infer", "benchmark")
 
@@ -116,15 +117,46 @@ def analyze_repository_directory(
         suffix = item.suffix.lower()
         if suffix in _CONFIG_SUFFIXES:
             config_files.append(rel_posix)
-        if suffix == ".py":
+        if suffix in {".py", ".r"}:
             stem_lower = item.stem.lower()
-            if any(tok in stem_lower for tok in _EXPERIMENT_SCRIPT_TOKENS):
+            if any(tok in stem_lower for tok in _EXPERIMENT_SCRIPT_TOKENS) or suffix == ".r":
                 experiment_scripts.append(rel_posix)
 
         if suffix == ".py" and item.name == "setup.py":
             warnings.append(f"Untrusted setup script detected and NOT executed: {rel_posix}")
         if suffix in {".sh", ".bash"}:
             warnings.append(f"Shell script detected and NOT executed: {rel_posix}")
+
+        if suffix == ".r":
+            try:
+                r_report = analyze_r_file(
+                    item, relative_path=rel_posix, max_bytes=cfg_limits.max_file_bytes
+                )
+            except (OSError, ValueError) as exc:
+                warnings.append(f"R static analysis error in {rel_posix}: {exc}")
+                continue
+            all_settings.extend(r_report.extracted_settings)
+            all_symbols.extend(r_report.symbols)
+            for pkg in r_report.packages:
+                if pkg.usage_kind in {"library", "require", "listed_in_needed", "install_packages"}:
+                    all_deps.append(
+                        DependencyDeclaration(
+                            name=pkg.package_name,
+                            specifier="",
+                            source_file=rel_posix,
+                            line_locator=pkg.locator,
+                            source_sha256=file_sha,
+                        )
+                    )
+            for finding in r_report.methodology_findings:
+                warnings.append(f"[R:{finding.severity}] {finding.title} ({finding.line_locator})")
+            for sec in r_report.security_risks:
+                warnings.append(f"[R-security:{sec.severity}] {sec.title} ({sec.line_locator})")
+            warnings.extend(r_report.warnings)
+            limitations.append(
+                f"R file {rel_posix} inspected with r_lexical_static_v1 (subset; no R exec)."
+            )
+            continue
 
         if suffix in _PARSEABLE_SUFFIXES:
             try:

@@ -36,3 +36,11 @@ scientist plan-research --brief examples/case_a_research_brief.json --run-id cas
 scientist inspect-plan case-a-plan
 scientist validate-plan case-a-plan
 ```
+
+## Milestone 4C Integration
+
+The Case A provisional workflow now binds `case_a_r_static_audit` to the
+built-in approved `r-static-analyzer` tool and `case_a_dataset_verify` to the
+built-in approved `dataset-auditor` tool, while keeping `r_isolated_execution`
+explicitly tracked as a `ToolGapProposal` requiring human approval. The Case A
+target remains unfrozen and unexecuted.

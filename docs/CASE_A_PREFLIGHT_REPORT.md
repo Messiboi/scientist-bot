@@ -140,10 +140,33 @@ Acquired safely via `scientist inspect-repo` (no checkout, no hooks, no LFS, zer
 
 ---
 
-## 9. Remaining Blockers Before Execution (Milestone 4B)
+## 9. Remaining Blockers Before Execution
 
 1. Human review & approval of the provisional target (`Elastic-Net Brier = 0.012 ± 0.0005`).
-2. Reproducible isolated R 4.5.x environment with pinned package versions (no automatic `install.packages()`).
+2. Reproducible isolated R 4.5.x environment with pinned package versions (no automatic `install.packages()`). Local discovery in Milestone 4C confirmed `R`/`Rscript` is **not** installed locally.
 3. Controlled wrapper overriding `ROOT` safely without silently altering the scientific logic of the author's script.
 4. Decision on whether to also report a leakage-free nested/training-CV Youden threshold **alongside** (never silently replacing) the original paper's reported results.
-5. Clear `R` static parser addition if automated `ConfigurationAudit` of R repositories is desired.
+
+---
+
+## 10. Milestone 4C Automated Revalidation (Static Only — No R Executed)
+
+Using the new built-in zero-execution tools (`scientist inspect-r` and `scientist audit-dataset`):
+
+- **`R Script.R` (`575` lines, `19,756` bytes, SHA-256 `2eabc8510fad73825caef2ea124e51b7ebc671ac7b8405407ac352f2189679f9`):**
+  - Parsed with `r_lexical_static_v1` (`is_complete=True`): `9` functions, `188` assignments, `353` calls, `10` packages (`broom`, `forcats`, `fs`, `glmnet`, `glue`, `pROC`, `patchwork`, `rsample`, `tidyverse`, `yardstick`), `29` output calls, `read.csv` loader (`L88`).
+  - **13 methodology findings & 1 security risk (NOT executed):**
+    - `auto_package_install`: `install.packages()` (`R Script.R:L32`)
+    - `hardcoded_local_path`: `ROOT` (`R Script.R:L67`)
+    - `test_set_threshold_leakage`: Youden on `y_test` (`R Script.R:L176`, `L228`, `L229`, `L230`)
+    - `missing_shared_foldid`: `cv.glmnet()` without `foldid` (`R Script.R:L189-L195`, `L335`)
+    - `stability_threshold_boundary`: inclusive `>=` (`R Script.R:L445`, `L446`, `L447`)
+    - `random_seed_setting`: `set.seed(42)` (`R Script.R:L19`, `L112`) and `set.seed(seed)` (`L328`)
+    - `unpinned_package_versions`: all `10` packages remain `unresolved` (no `renv.lock` fabricated)
+  - Desired R version `4.5.0` (paper-reported); detected local R runtime: `None`.
+- **Dataset revalidation (`wdbc.data` vs `data.csv`):**
+  - UCI `wdbc.data`: `124,103` bytes, SHA-256 `d606af411f3e5be8a317a5a8b652b425aaf0ff38ca683d5327ffff94c3695f4a`, `569` rows × `32` cols, `0` missing, `0` duplicate rows, `0` row-length mismatches (`valid=True`).
+  - GitHub `data.csv`: `125,204` bytes, SHA-256 `1425d9affa78ba8e53afc81d0ef8a19069ee10c4b21fe89b3cf514071b12ee33`, `569` rows, `33` header cols (trailing empty `<empty_col_32>`), `569` rows with `32` fields (`row_len_mismatches=569`, `missing=569`), target distribution `{'B': 357, 'M': 212}` (`balance=0.593838`).
+  - Cell-by-cell substantive comparison: `identical_substantive_data=True`, `comparable_columns=32`, `row_mismatches=0`, `cell_mismatches=0`, `max_abs_numeric_diff=0.0`; structural differences explicitly reported (header presence + 1 trailing empty column `<empty_col_32>`, `all_empty=True`).
+- **Local runtime snapshot (no software installed, no containers/GPU launched):**
+  - `R`/`Rscript`: not installed; `Docker`: `29.8.2` installed & running (unused); `Apptainer`/`Singularity`: not installed; `Ollama`: `0.40.26` (`qwen3.5:4b`, `qwen2.5vl:3b`, `llama3.1:latest`); Apple Silicon `arm64`, `10` CPU cores, `16 GiB` RAM, `32 GiB` free disk.

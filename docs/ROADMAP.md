@@ -78,7 +78,21 @@ implemented and verified with automated tests.
 - AxonOS backend design contracts (`AxonOSResourceProfile`, `AxonOSJobSpec`,
   `AxonOSAccountingRecord`); execution remains disabled (`NotImplementedError`).
 
-## Milestone 4C — Human Approval, Isolated R Runtime & First Controlled Reproduction (Next)
+## Milestone 4C — R Scientific Intelligence & Dataset Audit Engine (Complete)
+- Zero-execution pure-Python R static analyzer (`r_lexical_static_v1`,
+  `src/scientist_bot/adapters/r_analyzer.py`) with `RStaticAnalysisReport`,
+  `RDependencyManifest`, and `RRuntimeSpec` (no guessed versions, no fabricated
+  `renv.lock`, symlink/size guards, security-risk & Case A finding detectors).
+- Independent CSV dataset auditor and cell-by-cell comparator
+  (`src/scientist_bot/analysis/dataset_audit.py`) with explicit trailing-empty
+  column reporting and separated data/code/API licence records.
+- Integrated R static records into `repo_intelligence.py`, language-independent
+  reconciliation, `KnowledgeGraph`, `ToolRegistry` (`r-static-analyzer`,
+  `dataset-auditor`), and `build_case_a_research_brief_and_plan()`.
+- CLI commands: `scientist inspect-r`, `scientist audit-dataset`.
+- Revalidated Case A artifacts statically (no R execution; target unfrozen).
+
+## Milestone 4D — Human Approval, Isolated R Runtime & First Controlled Reproduction (Next)
 - Extend local/free-first `ModelProvider` adapters (no mandatory commercial APIs
   or automatic weight downloads) behind typed schemas and deterministic gates.
 - Prepare isolated, pinned R 4.5.x runtime for Case A after human review of the

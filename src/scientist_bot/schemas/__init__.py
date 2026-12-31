@@ -13,6 +13,12 @@ from .common import (
     SHA256Str,
     validate_sha256,
 )
+from .dataset_audit import (
+    ColumnProfile,
+    DatasetAuditReport,
+    DatasetComparisonReport,
+    DatasetLicenseMetadata,
+)
 from .evidence import (
     CodeEvidence,
     PaperEvidence,
@@ -58,6 +64,17 @@ from .planning import (
     ToolSelection,
     ToolSelectionStatus,
 )
+from .r_analysis import (
+    RAssignment,
+    RDependencyManifest,
+    RFunctionCall,
+    RFunctionDef,
+    RMethodologyFinding,
+    RPackageDependency,
+    RPackageRef,
+    RRuntimeSpec,
+    RStaticAnalysisReport,
+)
 from .report import (
     AssumptionRecord,
     BaselineComparison,
@@ -99,8 +116,12 @@ __all__ = [
     "BaselineComparison",
     "CodeEvidence",
     "CodeSymbolRecord",
+    "ColumnProfile",
     "ConfigurationAudit",
+    "DatasetAuditReport",
+    "DatasetComparisonReport",
     "DatasetLicenseAudit",
+    "DatasetLicenseMetadata",
     "DependencyDeclaration",
     "EpistemicCategory",
     "EvidenceState",
@@ -130,6 +151,15 @@ __all__ = [
     "ProvenanceLedger",
     "ProvenanceMetadata",
     "QuoteVerificationResult",
+    "RAssignment",
+    "RDependencyManifest",
+    "RFunctionCall",
+    "RFunctionDef",
+    "RMethodologyFinding",
+    "RPackageDependency",
+    "RPackageRef",
+    "RRuntimeSpec",
+    "RStaticAnalysisReport",
     "ReconciliationItem",
     "ReconciliationReport",
     "RepoAcquisitionRecord",

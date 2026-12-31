@@ -275,7 +275,14 @@ def test_case_a_provisional_brief_and_plan_valid() -> None:
     assert brief.budget_usd == 0.0
     val = validate_research_plan(plan, brief)
     assert val.valid is True
-    assert any(g.missing_capability == "r_static_analysis" for g in plan.tool_gaps)
+    r_task = next(t for t in plan.tasks if t.task_id == "case_a_r_static_audit")
+    assert r_task.tool_selection is not None
+    assert r_task.tool_selection.selected_tool_id == "r-static-analyzer"
+    assert r_task.tool_selection.selection_status == "approved_executable"
+    ds_task = next(t for t in plan.tasks if t.task_id == "case_a_dataset_verify")
+    assert ds_task.tool_selection is not None
+    assert ds_task.tool_selection.selected_tool_id == "dataset-auditor"
+    assert ds_task.tool_selection.selection_status == "approved_executable"
     assert any(g.missing_capability == "r_isolated_execution" for g in plan.tool_gaps)
 
 

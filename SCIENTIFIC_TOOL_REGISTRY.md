@@ -12,6 +12,8 @@ installed.
 | --- | --- | --- | --- | --- |
 | **Local Ollama (`OllamaModelProvider`)** | MIT (Ollama) | Free, local loopback only, no API/KYC | **optional_adapter** (no auto-pull) | Uses stdlib `urllib.request`; checks `/api/tags`, never calls `/api/pull`; untrusted output validated via Pydantic. |
 | **OpenDataLoader PDF** (`2.7.0`) | Apache-2.0 | Free, offline, no API/KYC | **optional_adapter** (`approved_for_use`) | Implemented via `OpenDataLoaderPaperParser`; zero Python deps; Java 11+ enforced; local mode only (`hybrid=None`). |
+| **Scientist Bot R Static Analyzer** (`0.1.0`) | Apache-2.0 | Free, offline, zero deps | **implemented** (`approved_for_use`) | Pure-Python lexical/structural subset (`r_lexical_static_v1`), NOT full R grammar equivalence. Never executes `Rscript`/`source()`/`eval()`/`install.packages()`. |
+| **Scientist Bot CSV Dataset Auditor** (`0.1.0`) | Apache-2.0 | Free, offline, zero deps | **implemented** (`approved_for_use`) | Stdlib CSV auditor & cell-by-cell comparator; detects trailing empty columns, duplicates, missingness, hash mismatch, and keeps data/code/API licenses separate. |
 | **PyYAML** (`>=6.0,<7`) | MIT | Free, offline, no API/KYC | **optional_adapter** (`yaml` extra) | Strictly `yaml.safe_load` only; zero transitive deps; missing dep reports cleanly. |
 | **Git (system CLI)** | GPL-2.0 (external binary) | Free local CLI | **implemented** (external invocation) | Called via `subprocess.run(..., shell=False)` with hooks/filters/LFS/symlinks disabled; never linked into core. |
 | **Docling** (`2.159.2`) | MIT | Free, offline, no API/KYC | evaluated_deferred | Strong secondary parser for DOCX/HTML/complex layouts; heavy ML extras for OCR. |
@@ -55,7 +57,7 @@ installed.
 | Backend | License | Cost / Access | Status | Notes |
 | --- | --- | --- | --- | --- |
 | **LocalControlledBackend** | Apache-2.0 | Free, local CPU | **implemented** | Scrubbed env, `shell=False`, timeout, approval gate. |
-| **Docker** | Apache-2.0 (engine) | Free local runtime | planned | Not currently installed on development machine. |
+| **Docker** | Apache-2.0 (engine) | Free local runtime | planned | Installed locally (`29.8.2`) — backend not yet wired; no containers started in 4C. |
 | **Apptainer** | BSD-3-Clause | Free rootless HPC containers | planned | Preferred container target on Linux HPC clusters. |
 | **Slurm adapter** | GPL-2.0 (Slurm binary external) | Free scheduler interface | planned | Submit approved jobs on existing cluster allocations. |
 | **AxonOS NVIDIA GPU** | Existing credits | Explicit human approval only | stubbed (`NotImplementedError`) | Never launches GPU sessions automatically. |

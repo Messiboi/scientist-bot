@@ -9,7 +9,10 @@
   "existing_knowledge": [
     "Preflight report: docs/CASE_A_PREFLIGHT_REPORT.md",
     "Youden threshold is optimized on y_test in author script L176-L179 and L228-L249.",
-    "cv.glmnet omits foldid and defaults to unstratified random folds."
+    "cv.glmnet omits foldid and defaults to unstratified random folds.",
+    "Stability threshold uses >= pi_star (0.70) while paper wording says exceeds (>).",
+    "R Script.R hard-codes Windows ROOT path and calls install.packages(to_install).",
+    "UCI WDBC and author data.csv match identically on 569 rows x 32 substantive columns; data.csv has 1 trailing empty column."
   ],
   "supplied_references": [
     "doi:10.1371/journal.pone.0353489",
@@ -21,7 +24,9 @@
   "available_resources": [
     "local_cpu",
     "openjdk_21",
-    "opendataloader_pdf_2.7.0"
+    "opendataloader_pdf_2.7.0",
+    "r_static_analyzer_builtin",
+    "dataset_auditor_builtin"
   ],
   "constraints": [
     "Zero paid APIs, no payment card, no KYC, no cloud billing.",
@@ -52,6 +57,7 @@
   "is_synthetic": false,
   "unresolved_questions": [
     "Confirm acceptance of provisional target (Elastic-Net Brier = 0.012 +- 0.0005).",
-    "Decide R 4.5.x isolated environment and pinned package versions."
+    "Decide R 4.5.x isolated environment and pinned package versions (no Rscript currently installed locally).",
+    "Resolve whether to run a separate leakage-free nested-CV Youden supplementary analysis."
   ]
 }

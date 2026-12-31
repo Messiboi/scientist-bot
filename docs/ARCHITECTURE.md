@@ -44,8 +44,10 @@ rather than silently swallowed.
 | `scientist_bot.adapters.literature` | `LiteratureRetriever` protocol (future PaperQA) | Interface + stub |
 | `scientist_bot.adapters.repo_acquisition` | Safe public GitHub HTTPS no-checkout acquisition with commit pinning & size/LFS/symlink guards | Implemented & tested |
 | `scientist_bot.adapters.config_parsers` | Safe static Python AST, JSON, TOML, optional YAML (`safe_load`), INI/CFG, inert notebook parsers | Implemented & tested |
-| `scientist_bot.analysis.repo_intelligence` | Read-only static scientific repository intelligence analyzer | Implemented & tested |
-| `scientist_bot.analysis.reconciliation` | Trust-bounded bidirectional reconciliation (independent `StructuredPaper` verification, strict `declared`/`referenced`/`confirmed_consumed` states) + `KnowledgeGraph` builder | Implemented & tested |
+| `scientist_bot.adapters.r_analyzer` | Zero-execution pure-Python R lexical/structural analyzer (`r_lexical_static_v1`), `RDependencyManifest`, `RRuntimeSpec` | Implemented & tested |
+| `scientist_bot.analysis.dataset_audit` | Independent read-only CSV dataset schema, hash, trailing-column, balance auditor & cell-by-cell comparator | Implemented & tested |
+| `scientist_bot.analysis.repo_intelligence` | Read-only static scientific repository intelligence analyzer (Python, R, JSON, TOML, YAML, INI, inert `.ipynb`) | Implemented & tested |
+| `scientist_bot.analysis.reconciliation` | Trust-bounded bidirectional reconciliation (language-independent across Python/R/config) + `KnowledgeGraph` builder (scripts, dataset loaders, metric defs, deps, configs) | Implemented & tested |
 | `scientist_bot.adapters.repo_inspector` | `RepoInspector` protocol + `StaticSafeRepoInspector` | Implemented |
 | `scientist_bot.adapters.execution_backend` | `LocalControlledBackend` + `AxonOSNvidiaBackendStub` | Local implemented; GPU stubbed |
 | `scientist_bot.verification.validators` | Deterministic cross-artifact, hash-chain, and provenance checks | Implemented & tested |

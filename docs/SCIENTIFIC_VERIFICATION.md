@@ -56,9 +56,19 @@ A core design rule of Scientist Bot is:
    Synthetic runs must set `is_synthetic=True` and include `"synthetic"` in the
    final report disclaimer.
 7. **Static repository reconciliation integrity:**
-   Static AST and config parsers distinguish `literal`, `computed_expression`,
-   `env_var`, `inherited`, and `unresolved` values, and distinguish `declared`
-   from `referenced` evidence states without claiming `confirmed_consumed`.
-   Ambiguous, conflicting, or unverified settings emit `needs_review` or
-   `unresolved` — never fabricated matches. Absence of static evidence is never
-   claimed as proof of runtime absence.
+   Static AST, config, and R lexical parsers (`r_lexical_static_v1`) distinguish
+   `literal`, `computed_expression`, `env_var`, `inherited`, and `unresolved`
+   values, and distinguish `declared` from `referenced` evidence states without
+   claiming `confirmed_consumed`. Ambiguous, conflicting, or unverified settings
+   emit `needs_review` or `unresolved` — never fabricated matches. Absence of
+   static evidence is never claimed as proof of runtime absence.
+8. **Dataset audit integrity:**
+   Independent CSV auditing (`scientist_bot.analysis.dataset_audit`) recomputes
+   SHA-256 directly from disk bytes, flags trailing empty/unnamed columns and
+   row-length mismatches instead of silently dropping them, checks duplicates and
+   class balance, and separates dataset, code repository, and API/service licenses.
+9. **R static-analysis limitations:**
+   `r_lexical_static_v1` is a zero-execution pure-Python lexical/structural subset
+   scanner, NOT full R grammar equivalence or native `base::parse()`. Dynamic
+   evaluation, S3/S4 dispatch, and non-standard evaluation are not resolved.
+   Unverified package versions remain `unresolved`; no lockfile is guessed.

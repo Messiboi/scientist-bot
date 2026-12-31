@@ -16,6 +16,7 @@ ValueKind = Literal["literal", "computed_expression", "env_var", "inherited", "u
 EvidenceState = Literal["declared", "referenced", "confirmed_consumed"]
 ParserType = Literal[
     "python_ast",
+    "r_static",
     "json",
     "toml",
     "yaml",

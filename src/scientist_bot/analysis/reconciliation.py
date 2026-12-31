@@ -797,6 +797,94 @@ def build_reconciliation_knowledge_graph(
         )
     )
 
+    for idx, script_path in enumerate(repo_report.experiment_scripts[:25]):
+        script_id = f"script_{idx}"
+        script_sha = repo_report.file_hashes.get(script_path)
+        nodes.append(
+            KGNode(
+                node_id=script_id,
+                node_type="software",
+                epistemic_category="repository_implementation",
+                label=script_path,
+                summary=f"Statically identified experiment script ({script_path}).",
+                provenance=ProvenanceMetadata(
+                    source_url=repo_url,
+                    repository_commit=repo_commit,
+                    file_sha256=script_sha,
+                    evidence_locator=script_path,
+                ),
+            )
+        )
+        edges.append(
+            KGEdge(
+                edge_id=f"e_exp_script_{idx}",
+                source_id=exp_id,
+                target_id=script_id,
+                edge_type="implemented_by",
+                epistemic_category="repository_implementation",
+                rationale="Experiment script discovered via static repository scan.",
+                evidence_locator=script_path,
+            )
+        )
+
+    for idx, ds_sym in enumerate(repo_report.dataset_loaders[:25]):
+        ds_id = f"ds_ref_{idx}"
+        nodes.append(
+            KGNode(
+                node_id=ds_id,
+                node_type="dataset",
+                epistemic_category="repository_implementation",
+                label=ds_sym.name,
+                summary=f"Static dataset loader reference in {ds_sym.file_path}",
+                provenance=ProvenanceMetadata(
+                    source_url=repo_url,
+                    repository_commit=repo_commit,
+                    file_sha256=ds_sym.source_sha256,
+                    evidence_locator=ds_sym.locator,
+                ),
+            )
+        )
+        edges.append(
+            KGEdge(
+                edge_id=f"e_exp_ds_{idx}",
+                source_id=exp_id,
+                target_id=ds_id,
+                edge_type="uses_dataset",
+                epistemic_category="repository_implementation",
+                rationale="Static dataset-loading call reference (runtime not executed).",
+                evidence_locator=ds_sym.locator,
+            )
+        )
+
+    for idx, metric_sym in enumerate(repo_report.metric_definitions[:25]):
+        m_id = f"metric_sym_{idx}"
+        nodes.append(
+            KGNode(
+                node_id=m_id,
+                node_type="metric",
+                epistemic_category="repository_implementation",
+                label=metric_sym.name,
+                summary=f"Static metric/evaluation definition in {metric_sym.file_path}",
+                provenance=ProvenanceMetadata(
+                    source_url=repo_url,
+                    repository_commit=repo_commit,
+                    file_sha256=metric_sym.source_sha256,
+                    evidence_locator=metric_sym.locator,
+                ),
+            )
+        )
+        edges.append(
+            KGEdge(
+                edge_id=f"e_exp_metric_{idx}",
+                source_id=exp_id,
+                target_id=m_id,
+                edge_type="reports_metric",
+                epistemic_category="repository_implementation",
+                rationale="Static evaluation/metric definition detected in repository source.",
+                evidence_locator=metric_sym.locator,
+            )
+        )
+
     for idx, dep in enumerate(repo_report.dependency_declarations[:50]):
         dep_id = f"dep_{idx}"
         nodes.append(

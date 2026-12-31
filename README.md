@@ -2,16 +2,17 @@
 
 **Evidence-backed scientific research and reproducibility workbench.**
 
-> **Project maturity:** Pre-Alpha (Milestone 3 complete — static Repository
-> Intelligence and bidirectional Configuration Reconciliation). Scientist Bot
-> provides a local-first, **zero-cost** foundation with typed contracts,
-> SHA-256 provenance, deterministic validation, an independent metric evaluator,
-> a Scientific Tool Intelligence Registry, Scientific Knowledge Graph schemas,
-> an optional local **OpenDataLoader PDF** parser adapter, **safe static-only
-> GitHub repository inspection**, **bidirectional paper-vs-code reconciliation**,
-> and explicitly **synthetic** demonstrations. Real-paper execution,
-> containerized execution, and approved AxonOS GPU execution are **not yet
-> implemented**.
+> **Project maturity:** Pre-Alpha (Milestone 4C complete — R Scientific
+> Intelligence & Dataset Audit Engine). Scientist Bot provides a local-first,
+> **zero-cost** foundation with typed contracts, SHA-256 provenance, deterministic
+> validation, an independent metric evaluator, a Scientific Tool Intelligence
+> Registry, Scientific Knowledge Graph schemas, an optional local **OpenDataLoader
+> PDF** parser adapter, **safe static-only GitHub repository inspection**
+> (Python, R lexical subset, JSON, TOML, YAML, INI, inert `.ipynb`),
+> **independent CSV dataset auditing**, **bidirectional paper-vs-code
+> reconciliation**, research DAG planning, and explicitly **synthetic**
+> demonstrations. Real-paper execution, containerized execution, and approved
+> AxonOS GPU execution are **not yet implemented**.
 
 Scientist Bot is *not* a generic research chatbot. Its goal is to turn paper
 reproduction into an auditable, evidence-grounded engineering workflow where an
@@ -24,7 +25,18 @@ LLM is never the sole authority on whether a result is correct.
   `scientist parse-paper <pdf-path>`, `scientist inspect-repo <url>`,
   `scientist audit-config <run-id>`, `scientist inspect-config <run-id>`,
   `scientist audit-report <run-id>`, `scientist plan-research`,
-  `scientist inspect-plan <run-id>`, `scientist validate-plan <run-id>`).
+  `scientist inspect-plan <run-id>`, `scientist validate-plan <run-id>`,
+  `scientist inspect-r <r-file>`, `scientist audit-dataset <csv-path>`).
+- **Zero-execution R static analyzer (`r_lexical_static_v1`):** pure-Python
+  lexical/structural subset scanner for `.R` scripts (extracts functions, calls,
+  packages, dataset loaders, seeds, hardcoded paths, `install.packages()`,
+  security risks, and methodology findings like Youden `y_test` leakage and
+  missing `cv.glmnet` `foldid`), plus unfabricated `RDependencyManifest` and
+  `RRuntimeSpec`. Never runs `Rscript` or invents package versions.
+- **Independent CSV dataset auditor & comparator:** verifies SHA-256, schema
+  consistency, trailing empty columns, missingness, duplicate rows/IDs, target
+  class balance, separate data/code/API license metadata, and cell-by-cell
+  substantive comparison (`scientist audit-dataset`).
 - **Research planning & DAG orchestration core:** typed `ResearchBrief`
   (`budget_usd == 0.0`), dependency-aware `ResearchPlan` DAG validator with
   parallel stages, cycle/output-conflict detection, task-oriented tool selection,
@@ -88,8 +100,8 @@ LLM is never the sole authority on whether a result is correct.
 - **LLM-backed claim extraction and code reconciliation** (model-independent,
   zero-cost/local providers only).
 - Automatic cloning and AST/config tracing of external research repositories.
-- Hardened Docker container execution backend (not yet wired; local machine currently
-  has no Docker runtime configured).
+- Hardened Docker container execution backend (not yet wired; Docker `29.8.2` is
+  installed locally but unused).
 - Remote NVIDIA GPU execution backend for AxonOS (intentionally stubbed so no GPU
   sessions can launch automatically).
 - Real-paper benchmark suite comparing Scientist Bot against general-purpose chat

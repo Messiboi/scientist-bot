@@ -14,13 +14,19 @@ from scientist_bot.adapters.paper_parser import (
     RuntimeDependencyError,
     verify_quote_in_structured_paper,
 )
+from scientist_bot.adapters.r_analyzer import (
+    analyze_r_file,
+    build_r_runtime_spec,
+)
 from scientist_bot.adapters.repo_acquisition import (
     GitHubRepoAcquirer,
     RepositoryAcquisitionError,
 )
 from scientist_bot.analysis import (
     analyze_repository_directory,
+    audit_csv_dataset,
     build_reconciliation_knowledge_graph,
+    compare_csv_datasets,
     reconcile_paper_and_repo,
 )
 from scientist_bot.core.hashing import sha256_file
@@ -196,6 +202,48 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     val_plan_parser.add_argument("run_id", help="Run ID containing brief and plan artifacts.")
     val_plan_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    inspect_r_parser = subparsers.add_parser(
+        "inspect-r",
+        help="Statically analyze an R source file without executing Rscript or package installs.",
+    )
+    inspect_r_parser.add_argument("r_path", type=Path, help="Path to a local .R source file.")
+    inspect_r_parser.add_argument(
+        "--desired-r-version",
+        default=None,
+        help="Optional paper-reported R version (e.g. 4.5.0) to compare against local runtime.",
+    )
+    inspect_r_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+
+    audit_ds_parser = subparsers.add_parser(
+        "audit-dataset",
+        help="Independently audit a CSV dataset (and optionally compare against a second CSV).",
+    )
+    audit_ds_parser.add_argument("csv_path", type=Path, help="Path to canonical CSV dataset.")
+    audit_ds_parser.add_argument(
+        "--no-header",
+        action="store_true",
+        help="Treat the first row as data rather than column headers.",
+    )
+    audit_ds_parser.add_argument("--id-col", default=None, help="Optional ID column name.")
+    audit_ds_parser.add_argument("--target-col", default=None, help="Optional target column name.")
+    audit_ds_parser.add_argument(
+        "--expected-sha256",
+        default=None,
+        help="Optional expected SHA-256 hex digest to verify.",
+    )
+    audit_ds_parser.add_argument(
+        "--compare",
+        type=Path,
+        default=None,
+        help="Optional candidate CSV path for cell-by-cell comparison.",
+    )
+    audit_ds_parser.add_argument(
+        "--cand-no-header",
+        action="store_true",
+        help="Treat the candidate CSV first row as data (default expects header).",
+    )
+    audit_ds_parser.add_argument("--json", action="store_true", help="Emit JSON output.")
     return parser
 
 
@@ -731,6 +779,123 @@ def _cmd_validate_plan(store: RunStore, args: argparse.Namespace) -> int:
     return 0 if result.valid else 1
 
 
+def _cmd_inspect_r(args: argparse.Namespace) -> int:
+    try:
+        report = analyze_r_file(args.r_path)
+        runtime_spec = build_r_runtime_spec(
+            report,
+            desired_r_version=args.desired_r_version,
+            desired_version_source="cli_flag" if args.desired_r_version else "",
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "analysis": report.model_dump(),
+                    "runtime_spec": runtime_spec.model_dump(),
+                },
+                indent=2,
+                sort_keys=True,
+                ensure_ascii=True,
+            )
+        )
+        return 0 if report.is_complete else 1
+
+    print(f"R Source:      {report.source_path} ({report.line_count} lines, {report.size_bytes} B)")
+    print(f"SHA-256:       {report.source_sha256}")
+    print(f"Parser Mode:   {report.parser_mode} (complete={report.is_complete})")
+    print(
+        f"Counts:        functions={len(report.functions)} assignments={len(report.assignments)} "
+        f"calls={len(report.calls)} pkgs={len({p.package_name for p in report.packages})}"
+    )
+    print(
+        f"Runtime:       desired={runtime_spec.desired_r_version or 'unspecified'} "
+        f"detected={runtime_spec.detected_r_version or 'NOT FOUND'} "
+        f"unresolved_pkgs={len(runtime_spec.dependency_manifest.unresolved_packages)}"
+    )
+    if report.methodology_findings:
+        print(f"Methodology Findings ({len(report.methodology_findings)}):")
+        for f in report.methodology_findings:
+            print(f"  [{f.severity.upper()}] {f.category}: {f.title} ({f.line_locator})")
+    if report.security_risks:
+        print(f"Security Risks (NOT executed, {len(report.security_risks)}):")
+        for s in report.security_risks:
+            print(f"  [{s.severity.upper()}] {s.title} ({s.line_locator})")
+    if report.errors:
+        print("Syntax/Scan Errors:")
+        for err in report.errors:
+            print(f"  [ERROR] {err}")
+    return 0 if report.is_complete else 1
+
+
+def _cmd_audit_dataset(args: argparse.Namespace) -> int:
+    try:
+        report = audit_csv_dataset(
+            args.csv_path,
+            has_header=not args.no_header,
+            id_column=args.id_col,
+            target_column=args.target_col,
+            expected_sha256=args.expected_sha256,
+        )
+        comparison = (
+            compare_csv_datasets(
+                args.csv_path,
+                args.compare,
+                ref_has_header=not args.no_header,
+                cand_has_header=not args.cand_no_header,
+            )
+            if args.compare is not None
+            else None
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        payload: dict[str, object] = {"audit": report.model_dump()}
+        if comparison is not None:
+            payload["comparison"] = comparison.model_dump()
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(f"Dataset:       {report.file_name} ({report.size_bytes} bytes)")
+        print(f"SHA-256:       {report.sha256}")
+        print(
+            f"Shape:         rows={report.row_count} cols={report.column_count} "
+            f"header={report.header_present} valid={report.is_valid}"
+        )
+        print(
+            f"Integrity:     missing={report.missing_total} dup_rows={report.duplicate_row_count} "
+            f"row_len_mismatches={report.row_length_mismatches}"
+        )
+        if report.trailing_empty_columns:
+            print(f"Trailing Empty: {report.trailing_empty_columns}")
+        if report.target_distribution:
+            print(
+                f"Target Dist:   {report.target_distribution} "
+                f"(balance={report.class_balance_ratio})"
+            )
+        if comparison is not None:
+            print(
+                f"Compare vs {comparison.candidate_name}: "
+                f"identical_substantive={comparison.identical_substantive_data} "
+                f"row_mm={comparison.row_mismatches} cell_mm={comparison.cell_mismatches} "
+                f"max_diff={comparison.max_abs_numeric_diff}"
+            )
+            for diff in comparison.structural_differences:
+                print(f"  [STRUCT] {diff}")
+        for w in report.warnings:
+            print(f"  [WARN] {w}")
+        for e in report.errors:
+            print(f"  [ERROR] {e}")
+
+    ok = report.is_valid and (comparison is None or comparison.identical_substantive_data)
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``scientist`` CLI."""
     parser = _build_parser()
@@ -759,6 +924,10 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_inspect_plan(store, args)
     if args.command == "validate-plan":
         return _cmd_validate_plan(store, args)
+    if args.command == "inspect-r":
+        return _cmd_inspect_r(args)
+    if args.command == "audit-dataset":
+        return _cmd_audit_dataset(args)
 
     parser.print_help()
     return 2

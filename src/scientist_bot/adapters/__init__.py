@@ -48,6 +48,13 @@ from .paper_parser import (
     parse_java_major_version,
     verify_quote_in_structured_paper,
 )
+from .r_analyzer import (
+    DEFAULT_MAX_R_BYTES,
+    analyze_r_file,
+    analyze_r_source,
+    build_r_dependency_manifest,
+    build_r_runtime_spec,
+)
 from .repo_acquisition import (
     GitHubRepoAcquirer,
     RepoAcquisitionLimits,
@@ -60,6 +67,7 @@ from .repo_acquisition import (
 from .repo_inspector import RepoInspectionSummary, RepoInspector, StaticSafeRepoInspector
 
 __all__ = [
+    "DEFAULT_MAX_R_BYTES",
     "DEFAULT_OLLAMA_ENDPOINT",
     "AxonOSAccountingRecord",
     "AxonOSJobSpec",
@@ -96,6 +104,10 @@ __all__ = [
     "RepositoryAcquisitionError",
     "RuntimeDependencyError",
     "StaticSafeRepoInspector",
+    "analyze_r_file",
+    "analyze_r_source",
+    "build_r_dependency_manifest",
+    "build_r_runtime_spec",
     "is_lfs_pointer",
     "parse_ini_config",
     "parse_java_major_version",

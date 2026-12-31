@@ -643,38 +643,47 @@ def build_case_a_research_brief_and_plan(
         ),
         ResearchTask(
             task_id="case_a_dataset_verify",
-            title="UCI WDBC dataset verification",
+            title="UCI WDBC dataset provenance & schema audit",
             category="dataset_discovery_licensing",
             description=(
-                "Confirm official UCI WDBC (CC BY 4.0) hash matches author bundled data.csv "
-                "(0 mismatches across 569 rows x 32 cols)."
+                "Independently audit official UCI WDBC (CC BY 4.0) and compare cell-by-cell "
+                "against author data.csv (flagging trailing empty column without hiding it)."
             ),
             rationale="Keep dataset licence and provenance distinct from code licence.",
+            required_capability="dataset_audit",
+            required_input_formats=["csv"],
+            expected_output_formats=["json"],
             input_artifacts=["doi:10.24432/C5DW2B"],
             expected_outputs=["dataset_license_audit.json"],
             requires_dataset=True,
             resource_estimate=ResourceEstimate(cpu_cores=1, memory_mb=256, estimated_minutes=1),
         ),
         ResearchTask(
-            task_id="case_a_r_static_gap",
-            title="Static R code parser capability check",
-            category="tool_adapter_proposal",
+            task_id="case_a_r_static_audit",
+            title="Static R code & dependency inspection",
+            category="evidence_extraction",
             description=(
-                "Evaluate need for a static R parser so R Script.R configs/dependencies can be "
-                "audited automatically without executing Rscript."
+                "Run r_lexical_static_v1 on pinned R Script.R (no Rscript execution) to extract "
+                "packages, seeds, CV calls, Youden y_test refs, hardcoded paths, and auto-install."
             ),
-            rationale="Current inspect-repo supports Python/JSON/TOML/YAML/INI, not R.",
+            rationale=(
+                "Statically understand untrusted R research code and produce an unfabricated "
+                "RDependencyManifest before preparing any execution environment."
+            ),
             required_capability="r_static_analysis",
+            required_input_formats=["r"],
+            expected_output_formats=["json"],
             expected_outputs=["artifacts/r_static_audit.json"],
             resource_estimate=ResourceEstimate(cpu_cores=1, memory_mb=256, estimated_minutes=2),
         ),
         ResearchTask(
             task_id="case_a_method_review",
-            title="Methodology & reproducibility issue review",
+            title="Methodology & paper-to-R discrepancy review",
             category="methodology_selection",
             description=(
-                "Document Youden y_test leakage, unstratified cv.glmnet folds, auto-install, "
-                "hardcoded Windows path, and README mismatches from preflight report."
+                "Reconcile verified paper quotes against static R findings: Youden y_test "
+                "leakage, missing shared foldid, undocumented set.seed(42), >= vs > stability "
+                "boundary, hardcoded Windows path, auto-install, unpinned versions, README diffs."
             ),
             rationale="Separate original author procedure from any corrected supplementary run.",
             dependencies=[
@@ -684,8 +693,16 @@ def build_case_a_research_brief_and_plan(
                 ResearchTaskDependency(
                     task_id="case_a_dataset_verify", reason="Requires verified dataset schema."
                 ),
+                ResearchTaskDependency(
+                    task_id="case_a_r_static_audit",
+                    reason="Requires static R findings and dependency manifest.",
+                ),
             ],
-            input_artifacts=["paper/case_a_structured.json", "dataset_license_audit.json"],
+            input_artifacts=[
+                "paper/case_a_structured.json",
+                "dataset_license_audit.json",
+                "artifacts/r_static_audit.json",
+            ],
             expected_outputs=["artifacts/case_a_methodology_review.json"],
             requires_human_approval=True,
             resource_estimate=ResourceEstimate(cpu_cores=1, memory_mb=256, estimated_minutes=10),

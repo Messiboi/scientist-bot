@@ -3,6 +3,32 @@
 All notable changes to Scientist Bot will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased] — Milestone 4C: R Scientific Intelligence & Dataset Audit Engine
+
+### Added
+- Typed R static analysis and runtime/dependency contracts
+  (`src/scientist_bot/schemas/r_analysis.py`) and dataset audit contracts
+  (`src/scientist_bot/schemas/dataset_audit.py`). Added `"r_static"` to
+  `ParserType`.
+- Zero-execution pure-Python R static analyzer (`r_lexical_static_v1`,
+  `src/scientist_bot/adapters/r_analyzer.py`) with `analyze_r_source`,
+  `analyze_r_file`, `build_r_dependency_manifest`, and `build_r_runtime_spec`
+  (never executes `Rscript`, never guesses package versions or creates a fake
+  `renv.lock`).
+- Independent CSV dataset auditor and cell-by-cell comparator
+  (`src/scientist_bot/analysis/dataset_audit.py`) detecting trailing empty
+  columns, row-length mismatches, duplicates, missingness, class balance, hash
+  mismatches, and separate data/code/API license metadata.
+- Integrated R static records into `repo_intelligence.py`, extended
+  `build_reconciliation_knowledge_graph()` with script, dataset-loader, and
+  metric-definition nodes, registered built-in approved `r-static-analyzer` and
+  `dataset-auditor` tools in `ToolRegistry`, and updated Case A brief/plan.
+- CLI commands: `scientist inspect-r` and `scientist audit-dataset`.
+- Tests: `tests/test_r_analyzer.py` and `tests/test_dataset_audit.py` (including
+  malicious R payload inertness tests and trailing-column/hash/duplicate tests).
+- Revalidated Case A artifacts statically in `docs/CASE_A_PREFLIGHT_REPORT.md`
+  (no R execution performed).
+
 ## [Unreleased] — Milestone 4B: Research Planning, Local Ollama & Tool Selection
 
 ### Added
